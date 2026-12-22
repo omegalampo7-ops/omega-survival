@@ -1,0 +1,29 @@
+--- WebView provider ---
+probe t~10s size=12499 moving=yes
+probe t~20s size=256639 moving=no
+probe t~30s size=256639 moving=no
+probe t~40s size=266581 moving=yes
+rendered at ~40s (screen animating)
+shot1.png = 418393 bytes (start screen)
+shot W=2340 H=1080 | wm size: Physical size: 1080x2340 |       SurfaceOrientation: 0 | mRotation=1
+tap_text 'ابدأ اللعب' -> NOT FOUND
+fallback: tap start at 1233,629
+17:اقطع شجرة واجمع 4 خشب | bounds=1938,159,2072,200
+tap right at 592,778
+tap dig at 2208,940
+probe7 t~10s size=593883 moving=yes
+probe7 t~20s size=256639 moving=no
+probe7 t~30s size=330754 moving=yes
+relaunch rendered at ~30s
+shot6.png = 373548 bytes (after force-stop + relaunch)
+tap_text 'متابعة' -> 1169 583
+shot7.png = 229920 bytes (after Continue)
+baseline RMSE (no input, 1s apart)=0.162713
+dpad RMSE=0.0302972
+dig RMSE=0.0390433
+shot2.png = 213571 bytes
+shot3.png = 214464 bytes
+shot4.png = 216636 bytes
+shot5.png = 215623 bytes
+shot7.png = 229920 bytes
+FAILED:[]

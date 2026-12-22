@@ -1,0 +1,2 @@
+      pfl=FORCE_DRAW_STATUS_BAR_BACKGROUND BEHAVIOR_CONTROLLED FIT_INSETS_CONTROLLED
+    mViewVisibility=0x0 mHaveFrame=true mObscured=false
