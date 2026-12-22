@@ -8,6 +8,9 @@ mkdir -p "$OUT"
 echo "APK=$APK PKG=$PKG"
 timeout 120 adb wait-for-device
 adb shell wm size | tee "$OUT/screen.txt"
+adb shell wm density | tee "$OUT/density.txt"
+adb shell dumpsys window displays | grep -E 'init=|cur=|app=|density' | head -12 | tee "$OUT/window-displays.txt"
+adb shell dumpsys window | grep -iE 'mStableInsets|mContentInsets|mFrame=|mBounds=' | head -12 | tee "$OUT/window-insets.txt"
 adb shell getprop ro.build.version.sdk | tee "$OUT/sdk.txt"
 adb logcat -c || true
 
@@ -77,6 +80,7 @@ done
 FAILED=""
 SZ=$(stat -c%s "$OUT/shot1.png"); echo "shot1.png = $SZ bytes (start screen)" | tee -a "$OUT/checks.txt"
 adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -3 | tee "$OUT/focus1.txt"
+adb shell dumpsys window windows | grep -A3 -iE 'omegasurvival' | grep -iE 'frame=|bounds=|insets' | head -10 | tee "$OUT/app-window.txt"
 [ "$SZ" -ge "$BIG" ] || FAILED="$FAILED CHECK2-NOT-RENDERED($SZ)"
 grep -q "$PKG" "$OUT/focus1.txt" || FAILED="$FAILED CHECK2-NOT-FOREGROUND"
 [ -z "$FAILED" ] && echo "CHECK2 LAUNCH+RENDER: OK ($SZ bytes, foreground)"
