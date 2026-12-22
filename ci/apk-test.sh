@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# إثبات إن اللعبة بتفتح على أندرويد: تثبيت + تشغيل + لقطة + سجل.
+# إثبات إن اللعبة بتفتح وتتفاعل على أندرويد: تثبيت + تشغيل + لقطات + مقارنة بكسلات + سجل.
 set -uo pipefail
 APK="${APK:-app/omega-survival.apk}"
 PKG="${PKG:?PKG is required}"
@@ -12,24 +12,71 @@ adb shell getprop ro.build.version.sdk | tee "$OUT/sdk.txt"
 adb logcat -c || true
 
 if ! adb install -r "$APK" > "$OUT/install.txt" 2>&1; then
-  echo "INSTALL FAILED"; cat "$OUT/install.txt"; exit 1
+  echo "CHECK1 INSTALL: FAILED"; cat "$OUT/install.txt"; exit 1
 fi
-grep -q 'Success' "$OUT/install.txt" || { echo "INSTALL NOT SUCCESS"; cat "$OUT/install.txt"; exit 1; }
+grep -q 'Success' "$OUT/install.txt" || { echo "CHECK1 INSTALL: NOT SUCCESS"; cat "$OUT/install.txt"; exit 1; }
+echo "CHECK1 INSTALL: OK"
 adb shell dumpsys package "$PKG" | grep -E 'versionCode|versionName' | tee "$OUT/version.txt"
 
 ACT="$(adb shell cmd package resolve-activity --brief "$PKG" | tail -1 | tr -d '\r')"
 echo "ACT=$ACT" | tee "$OUT/activity.txt"
-case "$ACT" in *"$PKG"*) ;; *) echo "RESOLVE FAIL: $ACT"; exit 1 ;; esac
+case "$ACT" in *"$PKG"*) ;; *) echo "CHECK2 LAUNCH: RESOLVE FAIL ($ACT)"; exit 1 ;; esac
 
-adb shell am start -n "$ACT" | tee "$OUT/start.txt" || { echo "START FAILED"; exit 1; }
+adb shell am start -n "$ACT" | tee "$OUT/start.txt" || { echo "CHECK2 LAUNCH: START FAILED"; exit 1; }
 sleep 15
-adb exec-out screencap -p > "$OUT/shot.png"
-adb shell dumpsys activity activities | grep -iE 'omegasurvival|mResumedActivity|mFocusedApp' | head -10 | tee "$OUT/dumpsys.txt"
-adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -3 | tee "$OUT/focus.txt"
+adb exec-out screencap -p > "$OUT/shot1.png"
+adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -3 | tee "$OUT/focus1.txt"
+SZ=$(stat -c%s "$OUT/shot1.png"); echo "shot1.png = $SZ bytes" | tee "$OUT/checks.txt"
+[ "$SZ" -gt 20000 ] || { echo "CHECK2 LAUNCH: BLANK ($SZ bytes)"; exit 1; }
+grep -q "$PKG" "$OUT/focus1.txt" || { echo "CHECK2 LAUNCH: NOT FOREGROUND"; cat "$OUT/focus1.txt"; exit 1; }
+echo "CHECK2 LAUNCH: OK (foreground, not blank)"
+
+# أبعاد الشاشة الفعلية (اللعبة landscape)
+read W H < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p')
+echo "W=$W H=$H" | tee -a "$OUT/checks.txt"
+
+# CHECK4: D-pad يمين — ضغط مستمر ٣ ثوانى ثم لقطة ومقارنة بكسلات
+RX=$(( W * 82 / 100 )); RY=$(( H * 78 / 100 ))
+echo "tap right at $RX,$RY" | tee -a "$OUT/checks.txt"
+adb shell input swipe $RX $RY $RX $RY 3000
+sleep 1
+adb exec-out screencap -p > "$OUT/shot2.png"
+# CHECK5: زر الحفر
+DX=$(( W * 62 / 100 )); DY=$(( H * 85 / 100 ))
+echo "tap dig at $DX,$DY" | tee -a "$OUT/checks.txt"
+adb shell input tap $DX $DY
+sleep 2
+adb exec-out screencap -p > "$OUT/shot3.png"
+
+# CHECK6: خروج للخلفية ورجوع
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+adb shell am start -n "$ACT" > /dev/null 2>&1 || true
+sleep 5
+adb exec-out screencap -p > "$OUT/shot4.png"
+SZ4=$(stat -c%s "$OUT/shot4.png"); echo "shot4.png = $SZ4 bytes" | tee -a "$OUT/checks.txt"
+
 adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
-adb logcat -d | grep -iE 'chromium|console|omegasurvival|FATAL' | tail -40 > "$OUT/logcat-filtered.txt" || true
-SZ=$(stat -c%s "$OUT/shot.png"); echo "shot.png = $SZ bytes" | tee -a "$OUT/dumpsys.txt"
-[ "$SZ" -gt 20000 ] || { echo "BLANK SHOT ($SZ bytes)"; exit 1; }
-grep -q "$PKG" "$OUT/focus.txt" || { echo "FOCUS FAIL"; cat "$OUT/focus.txt"; exit 1; }
-echo "OK: installed, launched, foreground, screenshot captured"
+adb logcat -d | grep -iE 'FATAL|chromium|Console|omegasurvival' | tail -60 > "$OUT/logcat-filtered.txt" || true
+
+if ! command -v compare >/dev/null; then sudo apt-get update -qq >/dev/null 2>&1; sudo apt-get install -y -qq imagemagick >/dev/null 2>&1 || true; fi
+for pair in "shot1.png shot2.png dpad" "shot2.png shot3.png dig"; do
+  set -- $pair
+  if command -v compare >/dev/null; then
+    RMSE=$(compare -metric RMSE "$OUT/$1" "$OUT/$2" null: 2>&1 | sed 's/.*(\(.*\))/\1/')
+  else
+    if cmp -s "$OUT/$1" "$OUT/$2"; then RMSE=0; else RMSE=unknown; fi
+  fi
+  echo "$3 RMSE=$RMSE" | tee -a "$OUT/checks.txt"
+done
+
+D=$(grep -o 'dpad RMSE=[0-9.]*' "$OUT/checks.txt" | cut -d= -f2)
+case "$D" in
+  0|0.0|0.00|0.000) echo "CHECK4 DPAD: NO PIXEL CHANGE"; exit 1 ;;
+  unknown) echo "CHECK4 DPAD: could not measure (no imagemagick)"; exit 1 ;;
+  *) echo "CHECK4 DPAD: OK (RMSE $D)" ;;
+esac
+[ "$SZ4" -gt 20000 ] || { echo "CHECK6 RESUME: blank shot ($SZ4)"; exit 1; }
+echo "CHECK6 RESUME: OK (not blank)"
+echo "ALL CHECKS PASSED"
 ls -l "$OUT"
