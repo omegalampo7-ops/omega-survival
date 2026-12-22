@@ -113,6 +113,23 @@ fi
 sleep 4
 adb exec-out screencap -p > "$OUT/shot2.png"
 
+# --- نص شجرة الـUI جوه اللعبة: بند المهمة وحدوده (لقياس القص بالأرقام) ---
+adb shell uiautomator dump /sdcard/ui2.xml >/dev/null 2>&1
+adb pull /sdcard/ui2.xml "$OUT/ui-ingame.xml" >/dev/null 2>&1
+python3 - "$OUT/ui-ingame.xml" <<'PYEOF' | tee "$OUT/ingame-texts.txt"
+import re,sys
+try: x=open(sys.argv[1],encoding='utf-8').read()
+except Exception: print('no ui dump'); raise SystemExit
+for m in re.finditer(r'<node[^>]*>', x):
+    t=m.group(0)
+    txt=re.search(r'text="([^"]*)"',t); dsc=re.search(r'content-desc="([^"]*)"',t)
+    b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',t)
+    val=((txt.group(1) if txt else '')+' '+(dsc.group(1) if dsc else '')).strip()
+    if val and b:
+        print('%s | bounds=%s,%s,%s,%s'%(val, b.group(1),b.group(2),b.group(3),b.group(4)))
+PYEOF
+grep -n 'خشب\|اقطع\|شجرة' "$OUT/ingame-texts.txt" | tee -a "$OUT/checks.txt" || echo "no mission text node found" | tee -a "$OUT/checks.txt"
+
 # خط أساس للحركة الذاتية (سحاب/شجر) بدون أى لمس
 sleep 1
 adb exec-out screencap -p > "$OUT/base.png"
