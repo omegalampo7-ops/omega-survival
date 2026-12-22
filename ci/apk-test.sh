@@ -6,12 +6,12 @@ PKG="${PKG:?PKG is required}"
 OUT=/tmp/apk-test
 mkdir -p "$OUT"
 echo "APK=$APK PKG=$PKG"
-adb wait-for-device
+timeout 120 adb wait-for-device
 adb shell wm size | tee "$OUT/screen.txt"
 adb shell getprop ro.build.version.sdk | tee "$OUT/sdk.txt"
 adb logcat -c || true
 
-if ! adb install -r "$APK" > "$OUT/install.txt" 2>&1; then
+if ! timeout 180 adb install -r "$APK" > "$OUT/install.txt" 2>&1; then
   echo "CHECK1 INSTALL: FAILED"; cat "$OUT/install.txt"; exit 1
 fi
 grep -q 'Success' "$OUT/install.txt" || { echo "CHECK1 INSTALL: NOT SUCCESS"; cat "$OUT/install.txt"; exit 1; }
@@ -27,7 +27,7 @@ echo "ACT=$ACT" | tee "$OUT/activity.txt"
 case "$ACT" in *"$PKG"*) ;; *) echo "CHECK2 LAUNCH: RESOLVE FAIL ($ACT)"; exit 1 ;; esac
 
 adb shell am start -n "$ACT" | tee "$OUT/start.txt" || { echo "CHECK2 LAUNCH: START FAILED"; exit 1; }
-sleep 15
+sleep 25
 adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
 adb logcat -d | grep -iE 'FATAL|chromium|Console|omegasurvival|WebGL|webview' | tail -80 > "$OUT/logcat-filtered.txt" || true
 echo "--- webgl/console lines ---"; tail -20 "$OUT/logcat-filtered.txt" | tee -a "$OUT/checks.txt"
@@ -39,9 +39,16 @@ FAILED=""
 grep -q "$PKG" "$OUT/focus1.txt" || FAILED="$FAILED CHECK2-NOT-FOREGROUND"
 [ -z "$FAILED" ] && echo "CHECK2 LAUNCH: OK (foreground, not blank)"
 
-# أبعاد الشاشة الفعلية (اللعبة landscape)
-read W H < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p')
-echo "W=$W H=$H" | tee -a "$OUT/checks.txt"
+# أبعاد الشاشة الفعلية — من اللقطة نفسها (بعد الـrotation) عشان landscape يبقى صح
+read W H < <(python3 - "$OUT/shot1.png" <<'PYEOF'
+import struct,sys
+d=open(sys.argv[1],'rb').read(33)
+w,h=struct.unpack('>II',d[16:24])
+print(w,h)
+PYEOF
+)
+echo "shot W=$W H=$H | wm size: $(adb shell wm size | tr -d '\r')" | tee -a "$OUT/checks.txt"
+echo "rotation: $(adb shell dumpsys input | grep -i -m1 SurfaceOrientation | tr -d '\r') | $(adb shell dumpsys window | grep -i -m1 'mRotation' | tr -d '\r')" | tee -a "$OUT/checks.txt"
 
 # CHECK4: D-pad يمين — ضغط مستمر ٣ ثوانى ثم لقطة ومقارنة بكسلات
 RX=$(( W * 82 / 100 )); RY=$(( H * 78 / 100 ))
@@ -99,7 +106,7 @@ adb exec-out screencap -p > "$OUT/shot5.png"
 adb shell am force-stop "$PKG"
 sleep 2
 adb shell am start -n "$ACT" > /dev/null 2>&1 || true
-sleep 20
+sleep 60
 adb exec-out screencap -p > "$OUT/shot6.png"
 SZ6=$(stat -c%s "$OUT/shot6.png"); echo "shot6.png = $SZ6 bytes (after force-stop + relaunch)" | tee -a "$OUT/checks.txt"
 ( adb shell run-as "$PKG" ls -l files shared_prefs 2>&1 || echo "run-as failed" ) | tee "$OUT/savefiles.txt"
