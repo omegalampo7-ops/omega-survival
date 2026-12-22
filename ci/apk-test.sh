@@ -22,6 +22,39 @@ echo "--- WebView provider ---" | tee -a "$OUT/checks.txt"
 ( adb shell pm list packages 2>/dev/null | grep -i webview || echo "NO_WEBVIEW_PACKAGE" ) | tee "$OUT/webview-pkgs.txt"
 adb shell dumpsys webviewupdate 2>/dev/null | head -20 | tee "$OUT/webviewupdate.txt"
 
+
+# --- دالة: تدوير عنصر بالاسم من شجرة الـUI (الـWebView بيطلّع النصوص كـaccessibility nodes) ---
+tap_text() {
+  local want="$1"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1
+  local xy
+  xy=$(python3 - "$want" "$OUT/ui.xml" <<'PYEOF'
+import re,sys
+want=sys.argv[1]; path=sys.argv[2]
+try: x=open(path,encoding='utf-8').read()
+except Exception: print(''); raise SystemExit
+for m in re.finditer(r'<node[^>]*>', x):
+    t=m.group(0)
+    txt=re.search(r'text="([^"]*)"',t); dsc=re.search(r'content-desc="([^"]*)"',t)
+    val=(txt.group(1) if txt else '')+' '+(dsc.group(1) if dsc else '')
+    if want in val:
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',t)
+        if b:
+            x1,y1,x2,y2=map(int,b.groups())
+            print('%d %d'%((x1+x2)//2,(y1+y2)//2)); raise SystemExit
+print('')
+PYEOF
+)
+  if [ -n "$xy" ]; then
+    echo "tap_text '$want' -> $xy" | tee -a "$OUT/checks.txt"
+    adb shell input tap $xy
+    return 0
+  fi
+  echo "tap_text '$want' -> NOT FOUND" | tee -a "$OUT/checks.txt"
+  return 1
+}
+
 ACT="$(adb shell cmd package resolve-activity --brief "$PKG" | tail -1 | tr -d '\r')"
 echo "ACT=$ACT" | tee "$OUT/activity.txt"
 case "$ACT" in *"$PKG"*) ;; *) echo "CHECK2 LAUNCH: RESOLVE FAIL ($ACT)"; exit 1 ;; esac
@@ -59,12 +92,14 @@ PYEOF
 echo "shot W=$W H=$H | wm size: $(adb shell wm size | tr -d '\r') | $(adb shell dumpsys input | grep -i -m1 SurfaceOrientation | tr -d '\r') | $(adb shell dumpsys window | grep -o -m1 'mRotation=[0-9]' | tr -d '\r')" | tee -a "$OUT/checks.txt"
 
 # إحداثيات مقاسة من اللقطة نفسها (نسب من الأبعاد الفعلية)
-SX=$(( W * 784 / 1000 )); SY=$(( H * 293 / 1000 ))   # زر «ابدأ اللعب»
+SX=$(( W * 527 / 1000 )); SY=$(( H * 583 / 1000 ))   # زر «ابدأ اللعب»
 RX=$(( W * 253 / 1000 )); RY=$(( H * 721 / 1000 ))   # D-pad يمين
 DX=$(( W * 944 / 1000 )); DY=$(( H * 871 / 1000 ))   # زر الحفر
 
-echo "tap start at $SX,$SY" | tee -a "$OUT/checks.txt"
-adb shell input tap $SX $SY
+if ! tap_text "ابدأ اللعب"; then
+  echo "fallback: tap start at $SX,$SY" | tee -a "$OUT/checks.txt"
+  adb shell input tap $SX $SY
+fi
 sleep 4
 adb exec-out screencap -p > "$OUT/shot2.png"
 
@@ -109,8 +144,10 @@ SZ6=$(stat -c%s "$OUT/shot6.png"); echo "shot6.png = $SZ6 bytes (after force-sto
 
 # CHECK8: بعد إعادة الفتح — لو ظهر «متابعة» ندوسه ونتأكد إن العالم رجع
 if [ "$R7" = 1 ]; then
-  echo "tap continue at $SX,$SY" | tee -a "$OUT/checks.txt"
-  adb shell input tap $SX $SY
+  if ! tap_text "متابعة"; then
+    echo "fallback: tap continue at $SX,$SY" | tee -a "$OUT/checks.txt"
+    adb shell input tap $SX $SY
+  fi
   sleep 5
   adb exec-out screencap -p > "$OUT/shot7.png"
   SZ7=$(stat -c%s "$OUT/shot7.png"); echo "shot7.png = $SZ7 bytes (after Continue)" | tee -a "$OUT/checks.txt"
