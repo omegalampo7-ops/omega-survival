@@ -1,0 +1,1 @@
+ACT=com.omegalampo.omegasurvival/.Main

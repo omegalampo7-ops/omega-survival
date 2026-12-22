@@ -1,0 +1,27 @@
+--- WebView provider ---
+probe t~10s size=15356 moving=yes
+probe t~20s size=256685 moving=no
+probe t~30s size=256685 moving=no
+probe t~40s size=256685 moving=yes
+rendered at ~40s (screen animating)
+shot1.png = 406178 bytes (start screen)
+shot W=2340 H=1080 | wm size: Physical size: 1080x2340 |       SurfaceOrientation: 0 | mRotation=1
+tap_text 'ابدأ اللعب' -> 1169 644
+tap right at 592,778
+tap dig at 2208,940
+probe7 t~10s size=585846 moving=yes
+probe7 t~20s size=256685 moving=no
+probe7 t~30s size=397523 moving=yes
+relaunch rendered at ~30s
+shot6.png = 398112 bytes (after force-stop + relaunch)
+tap_text 'متابعة' -> 1169 583
+shot7.png = 285116 bytes (after Continue)
+baseline RMSE (no input, 1s apart)=0.170552
+dpad RMSE=0.0441327
+dig RMSE=0.127483
+shot2.png = 244408 bytes
+shot3.png = 246912 bytes
+shot4.png = 234541 bytes
+shot5.png = 266260 bytes
+shot7.png = 285116 bytes
+FAILED:[]
