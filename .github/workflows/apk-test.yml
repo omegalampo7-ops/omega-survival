@@ -4,10 +4,14 @@ on:
     inputs:
       apk:
         description: 'path to the APK in the repo'
-        default: 'app/omega-survival.apk'
+        default: 'app/OMEGA-SURVIVAL-1.0.1-130ee14e.apk'
       pkg:
         description: 'package name (empty = read it from the APK)'
         default: ''
+  push:
+    paths:
+      - 'app/**'
+      - '.github/workflows/apk-test.yml'
 permissions:
   contents: read
 env:
@@ -21,7 +25,7 @@ jobs:
       - name: inspect-apk
         run: |
           set -euo pipefail
-          APK="${{ inputs.apk }}"
+          APK="${{ inputs.apk || 'app/OMEGA-SURVIVAL-1.0.1-130ee14e.apk' }}"
           ls -l "$APK"
           sha256sum "$APK"
           AAPT="$(ls /usr/local/lib/android/sdk/build-tools/*/aapt2 2>/dev/null | tail -1)"
@@ -39,15 +43,17 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: emulator
+        timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          APK: ${{ inputs.apk }}
+          APK: ${{ inputs.apk || 'app/OMEGA-SURVIVAL-1.0.1-130ee14e.apk' }}
         with:
           api-level: 30
           target: google_apis
           arch: x86_64
           profile: pixel_5
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash ci/apk-test.sh
       - name: upload
         if: always()
