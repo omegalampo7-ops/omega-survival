@@ -29,7 +29,8 @@ case "$ACT" in *"$PKG"*) ;; *) echo "CHECK2 LAUNCH: RESOLVE FAIL ($ACT)"; exit 1
 adb shell am start -n "$ACT" | tee "$OUT/start.txt" || { echo "CHECK2 LAUNCH: START FAILED"; exit 1; }
 
 # --- انتظار الرسم: نصور كل ١٠ ثوانى لحد ما اللقطة تكبر (اللعبة بترسم كانفاس كبير) ---
-BIG=250000
+BIG=250000   # شاشة البداية الكاملة
+RBIG=150000  # أى شاشة لعبة مرسومة (شاشة الإقلاع النصية = 111989)
 RENDERED=0
 for i in $(seq 1 12); do
   sleep 10
@@ -100,11 +101,21 @@ for i in $(seq 1 12); do
   adb exec-out screencap -p > "$OUT/probe7.png" 2>/dev/null || true
   P7=$(stat -c%s "$OUT/probe7.png" 2>/dev/null || echo 0)
   echo "probe7 t=$((i*10))s size=$P7" | tee -a "$OUT/checks.txt"
-  if [ "$P7" -ge "$BIG" ]; then R7=1; cp "$OUT/probe7.png" "$OUT/shot6.png"; echo "relaunch rendered at ~$((i*10))s" | tee -a "$OUT/checks.txt"; break; fi
+  if [ "$P7" -ge "$RBIG" ]; then R7=1; cp "$OUT/probe7.png" "$OUT/shot6.png"; echo "relaunch rendered at ~$((i*10))s" | tee -a "$OUT/checks.txt"; break; fi
 done
 [ "$R7" = 1 ] || cp "$OUT/probe7.png" "$OUT/shot6.png" 2>/dev/null || true
 SZ6=$(stat -c%s "$OUT/shot6.png"); echo "shot6.png = $SZ6 bytes (after force-stop + relaunch)" | tee -a "$OUT/checks.txt"
 ( adb shell run-as "$PKG" ls -l files shared_prefs 2>&1 || echo "run-as failed" ) | tee "$OUT/savefiles.txt"
+
+# CHECK8: بعد إعادة الفتح — لو ظهر «متابعة» ندوسه ونتأكد إن العالم رجع
+if [ "$R7" = 1 ]; then
+  echo "tap continue at $SX,$SY" | tee -a "$OUT/checks.txt"
+  adb shell input tap $SX $SY
+  sleep 5
+  adb exec-out screencap -p > "$OUT/shot7.png"
+  SZ7=$(stat -c%s "$OUT/shot7.png"); echo "shot7.png = $SZ7 bytes (after Continue)" | tee -a "$OUT/checks.txt"
+  [ "$SZ7" -ge "$RBIG" ] || FAILED="$FAILED CHECK8-CONTINUE-NOT-RENDERED($SZ7)"
+fi
 
 adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
 adb logcat -d | grep -iE 'FATAL|chromium|Console|omegasurvival|WebGL|webview' | tail -80 > "$OUT/logcat-filtered.txt" || true
@@ -120,12 +131,12 @@ rmse() {
 BASE=$(rmse shot1.png base.png); echo "baseline RMSE (no input, 1s apart)=$BASE" | tee -a "$OUT/checks.txt"
 D=$(rmse shot2.png shot3.png);   echo "dpad RMSE=$D" | tee -a "$OUT/checks.txt"
 G=$(rmse shot3.png shot4.png);   echo "dig RMSE=$G" | tee -a "$OUT/checks.txt"
-for f in shot2.png shot3.png shot4.png shot5.png; do echo "$f = $(stat -c%s "$OUT/$f") bytes" | tee -a "$OUT/checks.txt"; done
+for f in shot2.png shot3.png shot4.png shot5.png shot7.png; do echo "$f = $(stat -c%s "$OUT/$f") bytes" | tee -a "$OUT/checks.txt"; done
 
 case "$D" in 0|0.0|0.00|0.000) FAILED="$FAILED CHECK4-DPAD-NO-CHANGE" ;; unknown) FAILED="$FAILED CHECK4-DPAD-UNMEASURED" ;; *) echo "CHECK4 DPAD: changed (RMSE $D)" ;; esac
 case "$G" in 0|0.0|0.00|0.000) FAILED="$FAILED CHECK5-DIG-NO-CHANGE" ;; unknown) FAILED="$FAILED CHECK5-DIG-UNMEASURED" ;; *) echo "CHECK5 DIG: changed (RMSE $G)" ;; esac
 [ "$R7" = 1 ] || FAILED="$FAILED CHECK7-PERSIST-NOT-RENDERED($SZ6)"
-SZ5=$(stat -c%s "$OUT/shot5.png"); [ "$SZ5" -ge "$BIG" ] || FAILED="$FAILED CHECK6-RESUME-NOT-RENDERED($SZ5)"
+SZ5=$(stat -c%s "$OUT/shot5.png"); [ "$SZ5" -ge "$RBIG" ] || FAILED="$FAILED CHECK6-RESUME-NOT-RENDERED($SZ5)"
 
 echo "FAILED:[$FAILED]" | tee -a "$OUT/checks.txt"
 if [ -n "$FAILED" ]; then echo "RESULT: FAIL"; exit 1; fi
