@@ -1,0 +1,2 @@
+  mCurrentFocus=Window{b4c7ac8 u0 com.omegalampo.omegasurvival/com.omegalampo.omegasurvival.Main}
+  mFocusedApp=ActivityRecord{c678597 u0 com.omegalampo.omegasurvival/.Main t9}
