@@ -1,0 +1,10 @@
+shot1.png = 111989 bytes
+shot W=2340 H=1080 | wm size: Physical size: 1080x2340
+rotation:       SurfaceOrientation: 0 |     mRotation=1 mDeferredRotationPauseCount=0
+tap right at 1918,842
+tap dig at 1450,918
+shot4.png = 342436 bytes
+dpad RMSE=0
+dig RMSE=0
+shot6.png = 320009 bytes (after force-stop + relaunch)
+FAILED:[ CHECK4-DPAD-NO-CHANGE CHECK5-DIG-NO-CHANGE]
