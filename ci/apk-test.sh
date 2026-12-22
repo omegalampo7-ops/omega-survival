@@ -65,15 +65,20 @@ case "$ACT" in *"$PKG"*) ;; *) echo "CHECK2 LAUNCH: RESOLVE FAIL ($ACT)"; exit 1
 adb shell am start -n "$ACT" | tee "$OUT/start.txt" || { echo "CHECK2 LAUNCH: START FAILED"; exit 1; }
 
 # --- انتظار الرسم: نصور كل ١٠ ثوانى لحد ما اللقطة تكبر (اللعبة بترسم كانفاس كبير) ---
-BIG=250000   # شاشة البداية الكاملة
-RBIG=150000  # أى شاشة لعبة مرسومة (شاشة الإقلاع النصية = 111989)
+BIG=250000   # مش مستخدمة للحكم — الحجم مش دليل (شاشة الإقلاع فى 1.0.3 كانت 256685)
+RBIG=150000
+# الحكم على «اللعبة رسمت» = الشاشة بتتحرك (سحاب/شجر)، مش حجم الملف.
+# شاشة الإقلاع النصية ساكنة تمامًا: لقطتين ورا بعض بيبقوا متطابقين بالبايت.
 RENDERED=0
 for i in $(seq 1 12); do
-  sleep 10
   adb exec-out screencap -p > "$OUT/probe.png" 2>/dev/null || true
+  sleep 3
+  adb exec-out screencap -p > "$OUT/probe2.png" 2>/dev/null || true
   PSZ=$(stat -c%s "$OUT/probe.png" 2>/dev/null || echo 0)
-  echo "probe t=$((i*10))s size=$PSZ" | tee -a "$OUT/checks.txt"
-  if [ "$PSZ" -ge "$BIG" ]; then RENDERED=1; cp "$OUT/probe.png" "$OUT/shot1.png"; echo "rendered at ~$((i*10))s"; break; fi
+  if cmp -s "$OUT/probe.png" "$OUT/probe2.png"; then MOVING=no; else MOVING=yes; fi
+  echo "probe t~$((i*10))s size=$PSZ moving=$MOVING" | tee -a "$OUT/checks.txt"
+  if [ "$MOVING" = yes ] && [ "$PSZ" -ge "$RBIG" ]; then RENDERED=1; cp "$OUT/probe2.png" "$OUT/shot1.png"; echo "rendered at ~$((i*10))s (screen animating)" | tee -a "$OUT/checks.txt"; break; fi
+  sleep 7
 done
 [ "$RENDERED" = 1 ] || { cp "$OUT/probe.png" "$OUT/shot1.png" 2>/dev/null || true; }
 
@@ -81,7 +86,7 @@ FAILED=""
 SZ=$(stat -c%s "$OUT/shot1.png"); echo "shot1.png = $SZ bytes (start screen)" | tee -a "$OUT/checks.txt"
 adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -3 | tee "$OUT/focus1.txt"
 adb shell dumpsys window windows | grep -A3 -iE 'omegasurvival' | grep -iE 'frame=|bounds=|insets' | head -10 | tee "$OUT/app-window.txt"
-[ "$SZ" -ge "$BIG" ] || FAILED="$FAILED CHECK2-NOT-RENDERED($SZ)"
+[ "$RENDERED" = 1 ] || FAILED="$FAILED CHECK2-NOT-RENDERED($SZ)"
 grep -q "$PKG" "$OUT/focus1.txt" || FAILED="$FAILED CHECK2-NOT-FOREGROUND"
 [ -z "$FAILED" ] && echo "CHECK2 LAUNCH+RENDER: OK ($SZ bytes, foreground)"
 
@@ -136,11 +141,14 @@ sleep 2
 adb shell am start -n "$ACT" > /dev/null 2>&1 || true
 R7=0
 for i in $(seq 1 12); do
-  sleep 10
   adb exec-out screencap -p > "$OUT/probe7.png" 2>/dev/null || true
+  sleep 3
+  adb exec-out screencap -p > "$OUT/probe7b.png" 2>/dev/null || true
   P7=$(stat -c%s "$OUT/probe7.png" 2>/dev/null || echo 0)
-  echo "probe7 t=$((i*10))s size=$P7" | tee -a "$OUT/checks.txt"
-  if [ "$P7" -ge "$RBIG" ]; then R7=1; cp "$OUT/probe7.png" "$OUT/shot6.png"; echo "relaunch rendered at ~$((i*10))s" | tee -a "$OUT/checks.txt"; break; fi
+  if cmp -s "$OUT/probe7.png" "$OUT/probe7b.png"; then MV7=no; else MV7=yes; fi
+  echo "probe7 t~$((i*10))s size=$P7 moving=$MV7" | tee -a "$OUT/checks.txt"
+  if [ "$MV7" = yes ] && [ "$P7" -ge "$RBIG" ]; then R7=1; cp "$OUT/probe7b.png" "$OUT/shot6.png"; echo "relaunch rendered at ~$((i*10))s" | tee -a "$OUT/checks.txt"; break; fi
+  sleep 7
 done
 [ "$R7" = 1 ] || cp "$OUT/probe7.png" "$OUT/shot6.png" 2>/dev/null || true
 SZ6=$(stat -c%s "$OUT/shot6.png"); echo "shot6.png = $SZ6 bytes (after force-stop + relaunch)" | tee -a "$OUT/checks.txt"
@@ -177,7 +185,7 @@ for f in shot2.png shot3.png shot4.png shot5.png shot7.png; do echo "$f = $(stat
 case "$D" in 0|0.0|0.00|0.000) FAILED="$FAILED CHECK4-DPAD-NO-CHANGE" ;; unknown) FAILED="$FAILED CHECK4-DPAD-UNMEASURED" ;; *) echo "CHECK4 DPAD: changed (RMSE $D)" ;; esac
 case "$G" in 0|0.0|0.00|0.000) FAILED="$FAILED CHECK5-DIG-NO-CHANGE" ;; unknown) FAILED="$FAILED CHECK5-DIG-UNMEASURED" ;; *) echo "CHECK5 DIG: changed (RMSE $G)" ;; esac
 [ "$R7" = 1 ] || FAILED="$FAILED CHECK7-PERSIST-NOT-RENDERED($SZ6)"
-SZ5=$(stat -c%s "$OUT/shot5.png"); [ "$SZ5" -ge "$RBIG" ] || FAILED="$FAILED CHECK6-RESUME-NOT-RENDERED($SZ5)"
+SZ5=$(stat -c%s "$OUT/shot5.png"); [ "$SZ5" -ge "$RBIG" ] || FAILED="$FAILED CHECK6-RESUME-BLANK($SZ5)"
 
 echo "FAILED:[$FAILED]" | tee -a "$OUT/checks.txt"
 if [ -n "$FAILED" ]; then echo "RESULT: FAIL"; exit 1; fi
