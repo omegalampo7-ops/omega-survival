@@ -24,12 +24,16 @@ case "$ACT" in *"$PKG"*) ;; *) echo "CHECK2 LAUNCH: RESOLVE FAIL ($ACT)"; exit 1
 
 adb shell am start -n "$ACT" | tee "$OUT/start.txt" || { echo "CHECK2 LAUNCH: START FAILED"; exit 1; }
 sleep 15
+adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
+adb logcat -d | grep -iE 'FATAL|chromium|Console|omegasurvival|WebGL|webview' | tail -80 > "$OUT/logcat-filtered.txt" || true
+echo "--- webgl/console lines ---"; tail -20 "$OUT/logcat-filtered.txt" | tee -a "$OUT/checks.txt"
 adb exec-out screencap -p > "$OUT/shot1.png"
 adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -3 | tee "$OUT/focus1.txt"
 SZ=$(stat -c%s "$OUT/shot1.png"); echo "shot1.png = $SZ bytes" | tee "$OUT/checks.txt"
-[ "$SZ" -gt 20000 ] || { echo "CHECK2 LAUNCH: BLANK ($SZ bytes)"; exit 1; }
-grep -q "$PKG" "$OUT/focus1.txt" || { echo "CHECK2 LAUNCH: NOT FOREGROUND"; cat "$OUT/focus1.txt"; exit 1; }
-echo "CHECK2 LAUNCH: OK (foreground, not blank)"
+FAILED=""
+[ "$SZ" -gt 20000 ] || FAILED="$FAILED CHECK2-BLANK($SZ)"
+grep -q "$PKG" "$OUT/focus1.txt" || FAILED="$FAILED CHECK2-NOT-FOREGROUND"
+[ -z "$FAILED" ] && echo "CHECK2 LAUNCH: OK (foreground, not blank)"
 
 # أبعاد الشاشة الفعلية (اللعبة landscape)
 read W H < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p')
@@ -72,11 +76,12 @@ done
 
 D=$(grep -o 'dpad RMSE=[0-9.]*' "$OUT/checks.txt" | cut -d= -f2)
 case "$D" in
-  0|0.0|0.00|0.000) echo "CHECK4 DPAD: NO PIXEL CHANGE"; exit 1 ;;
-  unknown) echo "CHECK4 DPAD: could not measure (no imagemagick)"; exit 1 ;;
+  0|0.0|0.00|0.000) FAILED="$FAILED CHECK4-DPAD-NO-CHANGE" ;;
+  unknown) FAILED="$FAILED CHECK4-DPAD-UNMEASURED" ;;
   *) echo "CHECK4 DPAD: OK (RMSE $D)" ;;
 esac
-[ "$SZ4" -gt 20000 ] || { echo "CHECK6 RESUME: blank shot ($SZ4)"; exit 1; }
-echo "CHECK6 RESUME: OK (not blank)"
+[ "$SZ4" -gt 20000 ] || FAILED="$FAILED CHECK6-RESUME-BLANK($SZ4)"
+echo "FAILED:[$FAILED]" | tee -a "$OUT/checks.txt"
+if [ -n "$FAILED" ]; then echo "RESULT: FAIL"; exit 1; fi
 echo "ALL CHECKS PASSED"
 ls -l "$OUT"
