@@ -1,0 +1,59 @@
+name: apk-test
+on:
+  workflow_dispatch:
+    inputs:
+      apk:
+        description: 'path to the APK in the repo'
+        default: 'app/omega-survival.apk'
+      pkg:
+        description: 'package name (empty = read it from the APK)'
+        default: ''
+permissions:
+  contents: read
+env:
+  TZ: Africa/Cairo
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: inspect-apk
+        run: |
+          set -euo pipefail
+          APK="${{ inputs.apk }}"
+          ls -l "$APK"
+          sha256sum "$APK"
+          AAPT="$(ls /usr/local/lib/android/sdk/build-tools/*/aapt2 2>/dev/null | tail -1)"
+          echo "AAPT=$AAPT"
+          "$AAPT" dump badging "$APK" | head -5 | tee /tmp/badging.txt
+          PKG="${{ inputs.pkg }}"
+          if [ -z "$PKG" ]; then
+            PKG="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" /tmp/badging.txt | head -1)"
+          fi
+          echo "PKG=$PKG" | tee -a "$GITHUB_ENV"
+          test -n "$PKG"
+      - name: enable-kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APK: ${{ inputs.apk }}
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: bash ci/apk-test.sh
+      - name: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-test-shots
+          path: /tmp/apk-test
+          if-no-files-found: warn
+          retention-days: 7
