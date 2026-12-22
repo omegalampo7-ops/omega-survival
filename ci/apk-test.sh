@@ -77,7 +77,8 @@ for i in $(seq 1 12); do
   PSZ=$(stat -c%s "$OUT/probe.png" 2>/dev/null || echo 0)
   if cmp -s "$OUT/probe.png" "$OUT/probe2.png"; then MOVING=no; else MOVING=yes; fi
   echo "probe t~$((i*10))s size=$PSZ moving=$MOVING" | tee -a "$OUT/checks.txt"
-  if [ "$MOVING" = yes ] && [ "$PSZ" -ge "$RBIG" ]; then RENDERED=1; cp "$OUT/probe2.png" "$OUT/shot1.png"; echo "rendered at ~$((i*10))s (screen animating)" | tee -a "$OUT/checks.txt"; break; fi
+  P2SZ=$(stat -c%s "$OUT/probe2.png" 2>/dev/null || echo 0)
+  if [ "$MOVING" = yes ] && [ "$PSZ" -ge "$RBIG" ] && [ "$P2SZ" -ge "$RBIG" ]; then RENDERED=1; cp "$OUT/probe2.png" "$OUT/shot1.png"; echo "rendered at ~$((i*10))s (screen animating)" | tee -a "$OUT/checks.txt"; break; fi
   sleep 7
 done
 [ "$RENDERED" = 1 ] || { cp "$OUT/probe.png" "$OUT/shot1.png" 2>/dev/null || true; }
@@ -147,7 +148,8 @@ for i in $(seq 1 12); do
   P7=$(stat -c%s "$OUT/probe7.png" 2>/dev/null || echo 0)
   if cmp -s "$OUT/probe7.png" "$OUT/probe7b.png"; then MV7=no; else MV7=yes; fi
   echo "probe7 t~$((i*10))s size=$P7 moving=$MV7" | tee -a "$OUT/checks.txt"
-  if [ "$MV7" = yes ] && [ "$P7" -ge "$RBIG" ]; then R7=1; cp "$OUT/probe7b.png" "$OUT/shot6.png"; echo "relaunch rendered at ~$((i*10))s" | tee -a "$OUT/checks.txt"; break; fi
+  P7B=$(stat -c%s "$OUT/probe7b.png" 2>/dev/null || echo 0)
+  if [ "$MV7" = yes ] && [ "$P7" -ge "$RBIG" ] && [ "$P7B" -ge "$RBIG" ]; then R7=1; cp "$OUT/probe7b.png" "$OUT/shot6.png"; echo "relaunch rendered at ~$((i*10))s" | tee -a "$OUT/checks.txt"; break; fi
   sleep 7
 done
 [ "$R7" = 1 ] || cp "$OUT/probe7.png" "$OUT/shot6.png" 2>/dev/null || true
@@ -156,11 +158,17 @@ SZ6=$(stat -c%s "$OUT/shot6.png"); echo "shot6.png = $SZ6 bytes (after force-sto
 
 # CHECK8: بعد إعادة الفتح — لو ظهر «متابعة» ندوسه ونتأكد إن العالم رجع
 if [ "$R7" = 1 ]; then
-  if ! tap_text "متابعة"; then
+  OKC=0
+  for try in 1 2 3 4 5; do
+    if tap_text "متابعة"; then OKC=1; break; fi
+    echo "continue not found yet (try $try) — waiting 10s" | tee -a "$OUT/checks.txt"
+    sleep 10
+  done
+  if [ "$OKC" = 0 ]; then
     echo "fallback: tap continue at $SX,$SY" | tee -a "$OUT/checks.txt"
     adb shell input tap $SX $SY
   fi
-  sleep 5
+  sleep 6
   adb exec-out screencap -p > "$OUT/shot7.png"
   SZ7=$(stat -c%s "$OUT/shot7.png"); echo "shot7.png = $SZ7 bytes (after Continue)" | tee -a "$OUT/checks.txt"
   [ "$SZ7" -ge "$RBIG" ] || FAILED="$FAILED CHECK8-CONTINUE-NOT-RENDERED($SZ7)"
