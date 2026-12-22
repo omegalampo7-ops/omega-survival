@@ -4,7 +4,7 @@ on:
     inputs:
       apk:
         description: 'path to the APK in the repo'
-        default: 'app/OMEGA-SURVIVAL-1.0.3-c8a9a74f.apk'
+        default: 'app/OMEGA-SURVIVAL-1.0.4-d2f2a1e7.apk'
       pkg:
         description: 'package name (empty = read it from the APK)'
         default: ''
@@ -26,7 +26,7 @@ jobs:
       - name: inspect-apk
         run: |
           set -euo pipefail
-          APK="${{ inputs.apk || 'app/OMEGA-SURVIVAL-1.0.3-c8a9a74f.apk' }}"
+          APK="${{ inputs.apk || 'app/OMEGA-SURVIVAL-1.0.4-d2f2a1e7.apk' }}"
           ls -l "$APK"
           sha256sum "$APK"
           AAPT="$(ls /usr/local/lib/android/sdk/build-tools/*/aapt2 2>/dev/null | tail -1)"
@@ -47,7 +47,7 @@ jobs:
         timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          APK: ${{ inputs.apk || 'app/OMEGA-SURVIVAL-1.0.3-c8a9a74f.apk' }}
+          APK: ${{ inputs.apk || 'app/OMEGA-SURVIVAL-1.0.4-d2f2a1e7.apk' }}
         with:
           api-level: 30
           target: google_apis
