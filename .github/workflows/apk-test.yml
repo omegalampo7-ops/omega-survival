@@ -12,6 +12,7 @@ on:
     paths:
       - 'app/**'
       - '.github/workflows/apk-test.yml'
+      - 'ci/**'
 permissions:
   contents: write
 env:
