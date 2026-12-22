@@ -13,7 +13,7 @@ on:
       - 'app/**'
       - '.github/workflows/apk-test.yml'
 permissions:
-  contents: read
+  contents: write
 env:
   TZ: Africa/Cairo
 jobs:
@@ -55,6 +55,19 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash ci/apk-test.sh
+      - name: publish-shots
+        if: always()
+        run: |
+          set -euo pipefail
+          D="artifacts/run-${{ github.run_id }}"
+          mkdir -p "$D"
+          cp -f /tmp/apk-test/* "$D"/ 2>/dev/null || true
+          ls -l "$D" || true
+          git config user.name "lampo-bot"
+          git config user.email "lampo-bot@users.noreply.github.com"
+          git add "$D"
+          git commit -m "apk-test shots: run ${{ github.run_id }}" || echo "nothing to commit"
+          git push
       - name: upload
         if: always()
         uses: actions/upload-artifact@v4
