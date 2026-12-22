@@ -16,6 +16,10 @@ if ! adb install -r "$APK" > "$OUT/install.txt" 2>&1; then
 fi
 grep -q 'Success' "$OUT/install.txt" || { echo "CHECK1 INSTALL: NOT SUCCESS"; cat "$OUT/install.txt"; exit 1; }
 echo "CHECK1 INSTALL: OK"
+echo "--- WebView provider ---" | tee -a "$OUT/checks.txt"
+( adb shell pm list packages 2>/dev/null | grep -i webview || echo "NO_WEBVIEW_PACKAGE" ) | tee "$OUT/webview-pkgs.txt"
+adb shell dumpsys webviewupdate 2>/dev/null | head -20 | tee "$OUT/webviewupdate.txt"
+adb shell cmd webviewupdate getCurrentWebViewPackage 2>/dev/null | tee -a "$OUT/webviewupdate.txt"
 adb shell dumpsys package "$PKG" | grep -E 'versionCode|versionName' | tee "$OUT/version.txt"
 
 ACT="$(adb shell cmd package resolve-activity --brief "$PKG" | tail -1 | tr -d '\r')"
@@ -80,7 +84,26 @@ case "$D" in
   unknown) FAILED="$FAILED CHECK4-DPAD-UNMEASURED" ;;
   *) echo "CHECK4 DPAD: OK (RMSE $D)" ;;
 esac
+G=$(grep -o 'dig RMSE=[0-9.]*' "$OUT/checks.txt" | cut -d= -f2)
+case "$G" in
+  0|0.0|0.00|0.000) FAILED="$FAILED CHECK5-DIG-NO-CHANGE" ;;
+  unknown) FAILED="$FAILED CHECK5-DIG-UNMEASURED" ;;
+  *) echo "CHECK5 DIG: OK (RMSE $G)" ;;
+esac
 [ "$SZ4" -gt 20000 ] || FAILED="$FAILED CHECK6-RESUME-BLANK($SZ4)"
+
+# CHECK7: الحفظ — نحفر، نقفل التطبيق بالقوة، نفتحه تانى، ونتأكد إنه لسه بيرسم
+adb shell input tap $DX $DY
+sleep 2
+adb exec-out screencap -p > "$OUT/shot5.png"
+adb shell am force-stop "$PKG"
+sleep 2
+adb shell am start -n "$ACT" > /dev/null 2>&1 || true
+sleep 20
+adb exec-out screencap -p > "$OUT/shot6.png"
+SZ6=$(stat -c%s "$OUT/shot6.png"); echo "shot6.png = $SZ6 bytes (after force-stop + relaunch)" | tee -a "$OUT/checks.txt"
+( adb shell run-as "$PKG" ls -l files shared_prefs 2>&1 || echo "run-as failed" ) | tee "$OUT/savefiles.txt"
+[ "$SZ6" -gt 20000 ] || FAILED="$FAILED CHECK7-PERSIST-BLANK($SZ6)"
 echo "FAILED:[$FAILED]" | tee -a "$OUT/checks.txt"
 if [ -n "$FAILED" ]; then echo "RESULT: FAIL"; exit 1; fi
 echo "ALL CHECKS PASSED"
