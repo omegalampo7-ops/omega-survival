@@ -1,0 +1,25 @@
+--- WebView provider ---
+probe t=10s size=248819
+probe t=20s size=248819
+probe t=30s size=168248
+probe t=40s size=365600
+shot1.png = 365600 bytes (start screen)
+shot W=2340 H=1080 | wm size: Physical size: 1080x2340 |       SurfaceOrientation: 1 | mRotation=1
+tap start at 1834,316
+tap right at 592,778
+tap dig at 2208,940
+probe7 t=10s size=12499
+probe7 t=20s size=352099
+relaunch rendered at ~20s
+shot6.png = 352099 bytes (after force-stop + relaunch)
+tap continue at 1834,316
+shot7.png = 367617 bytes (after Continue)
+baseline RMSE (no input, 1s apart)=0.0105684
+dpad RMSE=0.00901798
+dig RMSE=0.00665738
+shot2.png = 365503 bytes
+shot3.png = 365663 bytes
+shot4.png = 365482 bytes
+shot5.png = 365481 bytes
+shot7.png = 367617 bytes
+FAILED:[]

@@ -1,0 +1,2 @@
+    versionCode=3 minSdk=21 targetSdk=34
+    versionName=1.0.2

@@ -1,0 +1,2 @@
+run-as: package not debuggable: com.omegalampo.omegasurvival
+run-as failed
