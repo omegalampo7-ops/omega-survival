@@ -1,0 +1,24 @@
+--- WebView provider ---
+probe t=10s size=111989
+probe t=20s size=111989
+probe t=30s size=111989
+probe t=40s size=153285
+probe t=50s size=314911
+shot1.png = 314911 bytes (start screen)
+shot W=2340 H=1080 | wm size: Physical size: 1080x2340 |       SurfaceOrientation: 0 | mRotation=1
+tap start at 1834,316
+tap right at 592,778
+tap dig at 2208,940
+probe7 t=10s size=111989
+probe7 t=20s size=111989
+probe7 t=30s size=329334
+relaunch rendered at ~30s
+shot6.png = 329334 bytes (after force-stop + relaunch)
+baseline RMSE (no input, 1s apart)=0.130099
+dpad RMSE=0.0721151
+dig RMSE=0.0741943
+shot2.png = 200879 bytes
+shot3.png = 241486 bytes
+shot4.png = 204433 bytes
+shot5.png = 203721 bytes
+FAILED:[ CHECK6-RESUME-NOT-RENDERED(203721)]

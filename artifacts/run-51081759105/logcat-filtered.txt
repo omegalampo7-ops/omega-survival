@@ -1,0 +1,67 @@
+12-22 16:27:10.015   494   552 I PackageDexOptimizer: Running dexopt (dexoptNeeded=1) on: /data/app/~~Ja10tFr-t2dzyZcoHccFnA==/com.omegalampo.omegasurvival-DCkWMzUeE9X4T3r5T0rsPw==/base.apk pkg=com.omegalampo.omegasurvival isa=x86_64 dexoptFlags=boot_complete,profile_guided,public,enable_hidden_api_checks targetFilter=speed-profile oatDir=/data/app/~~Ja10tFr-t2dzyZcoHccFnA==/com.omegalampo.omegasurvival-DCkWMzUeE9X4T3r5T0rsPw==/oat classLoaderContext=PCL[]{}
+12-22 16:27:10.016   425   425 V installd: DexInv: --- BEGIN '/data/app/~~Ja10tFr-t2dzyZcoHccFnA==/com.omegalampo.omegasurvival-DCkWMzUeE9X4T3r5T0rsPw==/base.apk' ---
+12-22 16:27:10.942  2571  2571 I dex2oat32: /apex/com.android.art/bin/dex2oat32 --input-vdex-fd=-1 --output-vdex-fd=9 --updatable-bcp-packages-file=/system/etc/updatable-bcp-packages.txt --resolve-startup-const-strings=true --max-image-block-size=524288 --compiler-filter=speed-profile --classpath-dir=/data/app/~~Ja10tFr-t2dzyZcoHccFnA==/com.omegalampo.omegasurvival-DCkWMzUeE9X4T3r5T0rsPw== --class-loader-context=PCL[]{} --generate-mini-debug-info --compact-dex-level=none --compilation-reason=install
+12-22 16:27:11.096   711   711 D NavigationModeController:     /product/overlay/GoogleWebViewOverlay.apk
+12-22 16:27:13.419   711   711 D NavigationModeController:     /product/overlay/GoogleWebViewOverlay.apk
+12-22 16:27:14.364   425   425 V installd: DexInv: --- END '/data/app/~~Ja10tFr-t2dzyZcoHccFnA==/com.omegalampo.omegasurvival-DCkWMzUeE9X4T3r5T0rsPw==/base.apk' (success) ---
+12-22 16:27:14.374   494   552 V BackupManagerService: [UserID:0] restoreAtInstall pkg=com.omegalampo.omegasurvival token=1 restoreSet=0
+12-22 16:27:14.759  1626  1626 I MediaProvider: Invalidating LocalCallingIdentity cache for package com.omegalampo.omegasurvival. Reason: package android.intent.action.PACKAGE_ADDED
+12-22 16:27:14.767  1680  1680 I GsaVoiceInteractionSrv: O received Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omegalampo.omegasurvival flg=0x4000010 (has extras) }
+12-22 16:27:14.786   693   693 D AvrcpMediaPlayerList: Name of package changed: com.omegalampo.omegasurvival
+12-22 16:27:14.990   711   711 D NavigationModeController:     /product/overlay/GoogleWebViewOverlay.apk
+12-22 16:27:15.496  1911  2890 I WebViewFactory: Loading com.google.android.webview version 83.0.4103.106 (code 410410686)
+12-22 16:27:15.531  1911  2890 D nativeloader: classloader namespace configured for unbundled product apk. library_path=/product/app/WebViewGoogle/lib/x86:/product/app/WebViewGoogle/WebViewGoogle.apk!/lib/x86:/product/app/TrichromeLibrary/TrichromeLibrary.apk!/lib/x86:/product/lib:/system/product/lib
+12-22 16:27:15.553  1911  2890 D nativeloader: classloader namespace configured for unbundled product apk. library_path=/product/app/WebViewGoogle/lib/x86:/product/app/WebViewGoogle/WebViewGoogle.apk!/lib/x86:/product/app/TrichromeLibrary/TrichromeLibrary.apk!/lib/x86:/product/lib:/system/product/lib
+12-22 16:27:15.766   494  1904 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.omegalampo.omegasurvival/.Main} from uid 2000
+12-22 16:27:16.055   494   534 I ActivityManager: Start proc 2957:com.omegalampo.omegasurvival/u0a167 for pre-top-activity {com.omegalampo.omegasurvival/com.omegalampo.omegasurvival.Main}
+12-22 16:27:16.339   494   534 I ActivityManager: Start proc 2973:com.google.android.webview:webview_service/u0a144 for service {com.google.android.webview/org.chromium.android_webview.services.VariationsSeedServer}
+12-22 16:27:16.532  2973  2973 W webview_servic: Unexpected CPU variant for X86 using defaults: x86_64
+12-22 16:27:16.714  2973  2973 I webview_servic: The ClassLoaderContext is a special shared library.
+12-22 16:27:16.714  2973  2973 D nativeloader: classloader namespace configured for unbundled product apk. library_path=/product/app/WebViewGoogle/lib/x86:/product/app/WebViewGoogle/WebViewGoogle.apk!/lib/x86:/product/app/TrichromeLibrary/TrichromeLibrary.apk!/lib/x86:/product/lib:/system/product/lib
+12-22 16:27:16.805  2973  2973 I webview_servic: The ClassLoaderContext is a special shared library.
+12-22 16:27:16.805  2973  2973 D nativeloader: classloader namespace configured for unbundled product apk. library_path=/product/app/WebViewGoogle/lib/x86:/product/app/WebViewGoogle/WebViewGoogle.apk!/lib/x86:/product/app/TrichromeLibrary/TrichromeLibrary.apk!/lib/x86:/product/lib:/system/product/lib
+12-22 16:27:16.963  2957  2957 I WebViewFactory: Loading com.google.android.webview version 83.0.4103.106 (code 410410686)
+12-22 16:27:16.973  2957  2957 D nativeloader: classloader namespace configured for unbundled product apk. library_path=/product/app/WebViewGoogle/lib/x86_64:/product/app/WebViewGoogle/WebViewGoogle.apk!/lib/x86_64:/product/app/TrichromeLibrary/TrichromeLibrary.apk!/lib/x86_64:/product/lib64:/system/product/lib64
+12-22 16:27:16.975  2957  2957 D nativeloader: classloader namespace configured for unbundled product apk. library_path=/product/app/WebViewGoogle/lib/x86_64:/product/app/WebViewGoogle/WebViewGoogle.apk!/lib/x86_64:/product/app/TrichromeLibrary/TrichromeLibrary.apk!/lib/x86_64:/product/lib64:/system/product/lib64
+12-22 16:27:17.210  2957  2957 E chromium: [ERROR:filesystem_posix.cc(62)] mkdir /data/user/0/com.omegalampo.omegasurvival/cache/WebView/Crashpad: No such file or directory (2)
+12-22 16:27:17.394  2957  2957 I TetheringManager: registerTetheringEventCallback:com.omegalampo.omegasurvival
+12-22 16:27:17.406  2957  3049 W chromium: [WARNING:dns_config_service_posix.cc(341)] Failed to read DnsConfig.
+12-22 16:27:17.584   494   534 I ActivityManager: Start proc 3083:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.omegalampo.omegasurvival/org.chromium.content.app.SandboxedProcessService0:0}
+12-22 16:27:21.753  1127  3220 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omegalampo.omegasurvival flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-22 16:27:21.758  1127  3341 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omegalampo.omegasurvival flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-22 16:27:21.765  1318  2385 I ChromeSync: [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omegalampo.omegasurvival flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+12-22 16:27:21.765  1318  3237 I FontsPackageChangeOp: Package com.omegalampo.omegasurvival has no metadata
+12-22 16:27:22.023   494  1980 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omegalampo.omegasurvival flg=0x4000010 (has extras) } to com.google.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver
+12-22 16:27:22.023   494   533 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omegalampo.omegasurvival flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-22 16:27:22.023   494   533 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omegalampo.omegasurvival flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-22 16:27:22.023   494   533 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omegalampo.omegasurvival flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-22 16:27:22.023   494   533 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omegalampo.omegasurvival flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-22 16:27:22.023   494   533 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omegalampo.omegasurvival flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+12-22 16:27:22.093  1318  2385 I ChromeSync: [Persistence,AffiliationManager] One of affiliation or grouping data for android://qepbTAL9yZgE98s6eBSrs84d9s7lz9kJGHC4FWZ0mRml1OsMNKmyfEoOP65uHjXKt5sAKu6_Kheu-kMOd7792w==@com.omegalampo.omegasurvival/ was not found. Marking affiliation data as stale...
+12-22 16:27:25.140   426  2946 I iorapd  : Perfetto TraceBuffer saved to file: /data/misc/iorapd/com.omegalampo.omegasurvival/2/com.omegalampo.omegasurvival.Main/raw_traces/1797949642209213494.perfetto_trace.pb
+12-22 16:27:25.327   494   533 I SystemServerTimingAsync: ssm.onUnlockedUser-0_com.android.server.webkit.WebViewUpdateService
+12-22 16:27:25.327   494   533 D SystemServerTimingAsync: ssm.onUnlockedUser-0_com.android.server.webkit.WebViewUpdateService took to complete: 0ms
+12-22 16:27:30.583   494  1839 I ActivityManager: Killing 2973:com.google.android.webview:webview_service/u0a144 (adj 985): empty #17
+12-22 16:27:30.614   494   532 D ArtManagerInternalImpl: /data/misc/iorapd/com.omegalampo.omegasurvival/2/com.omegalampo.omegasurvival.Main/compiled_traces/compiled_trace.pb doesn't exist
+12-22 16:27:30.635   494   532 I ActivityTaskManager: Displayed com.omegalampo.omegasurvival/.Main: +2s592ms
+12-22 16:27:43.560   494   534 I ActivityManager: Start proc 4652:com.android.chrome/u0a132 for service {com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabsConnectionService}
+12-22 16:27:44.387  4652  4670 W .android.chrom: Long monitor contention with owner CrAsyncTask #1 (4693) at boolean hj.g(java.lang.String)(chromium-TrichromeChromeGoogle.aab-stable-410410686:13) waiters=0 in boolean hj.g(java.lang.String) for 603ms
+12-22 16:27:45.369  1127  2313 I anhw    : Scheduling Phenotype for a PhenotypeSyncImmediately(6, org.chromium.net.cronet) one off with window [1, 2] in seconds [CONTEXT service_id=51 ]
+12-22 16:28:15.619  3083  3107 I chromium: [INFO:audio_latency.cc(143)] audioHardwareBufferSize = 2048
+12-22 16:28:33.629   494   527 W ActivityTaskManager: Activity top resumed state loss timeout for ActivityRecord{3adfd96 u0 com.omegalampo.omegasurvival/.Main t9}
+12-22 16:28:36.722   494  1980 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.omegalampo.omegasurvival/.Main} from uid 2000
+12-22 16:28:38.185   494  1900 I ActivityTaskManager: Activity reported stop, but no longer stopping: ActivityRecord{3adfd96 u0 com.omegalampo.omegasurvival/.Main t9}
+12-22 16:28:45.526   494   567 I ActivityManager: Force stopping com.omegalampo.omegasurvival appid=10167 user=0: from pid 6040
+12-22 16:28:45.527   494   567 I ActivityManager: Killing 2957:com.omegalampo.omegasurvival/u0a167 (adj 0): stop com.omegalampo.omegasurvival due to from pid 6040
+12-22 16:28:45.529   494   567 W ActivityTaskManager: Force removing ActivityRecord{3adfd96 u0 com.omegalampo.omegasurvival/.Main t9 f}}: app died, no saved state
+12-22 16:28:45.534   494   567 I ActivityManager: Killing 3083:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a167i0 (adj 0): isolated not needed
+12-22 16:28:47.671   494  1903 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.omegalampo.omegasurvival/.Main} from uid 2000
+12-22 16:28:47.751   494   534 I ActivityManager: Start proc 6147:com.omegalampo.omegasurvival/u0a167 for pre-top-activity {com.omegalampo.omegasurvival/com.omegalampo.omegasurvival.Main}
+12-22 16:28:48.047  6147  6147 I WebViewFactory: Loading com.google.android.webview version 83.0.4103.106 (code 410410686)
+12-22 16:28:48.050  6147  6147 D nativeloader: classloader namespace configured for unbundled product apk. library_path=/product/app/WebViewGoogle/lib/x86_64:/product/app/WebViewGoogle/WebViewGoogle.apk!/lib/x86_64:/product/app/TrichromeLibrary/TrichromeLibrary.apk!/lib/x86_64:/product/lib64:/system/product/lib64
+12-22 16:28:48.065  6147  6147 D nativeloader: classloader namespace configured for unbundled product apk. library_path=/product/app/WebViewGoogle/lib/x86_64:/product/app/WebViewGoogle/WebViewGoogle.apk!/lib/x86_64:/product/app/TrichromeLibrary/TrichromeLibrary.apk!/lib/x86_64:/product/lib64:/system/product/lib64
+12-22 16:28:48.296   494   534 I ActivityManager: Start proc 6177:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i1 for  {com.omegalampo.omegasurvival/org.chromium.content.app.SandboxedProcessService0:0}
+12-22 16:28:48.307  6147  6147 I TetheringManager: registerTetheringEventCallback:com.omegalampo.omegasurvival
+12-22 16:28:48.360  6147  6189 W chromium: [WARNING:dns_config_service_posix.cc(341)] Failed to read DnsConfig.
+12-22 16:28:49.128   494   532 D ArtManagerInternalImpl: /data/misc/iorapd/com.omegalampo.omegasurvival/2/com.omegalampo.omegasurvival.Main/compiled_traces/compiled_trace.pb doesn't exist
+12-22 16:28:49.162   494   532 I ActivityTaskManager: Displayed com.omegalampo.omegasurvival/.Main: +1s435ms
