@@ -782,6 +782,12 @@ public static class OmegaSetup
         PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
         PlayerSettings.allowedAutorotateToLandscapeRight = true;
         PlayerSettings.bundleVersion = "0.1.0";
+
+        // WebGL: no compression, so the build runs from any static host with no server config
+        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+        PlayerSettings.WebGL.decompressionFallback = true;
+        PlayerSettings.WebGL.dataCaching = true;
+        PlayerSettings.runInBackground = true;
         PlayerSettings.Android.bundleVersionCode = 10;
 
         if (!Directory.Exists("Assets/Scenes")) Directory.CreateDirectory("Assets/Scenes");
