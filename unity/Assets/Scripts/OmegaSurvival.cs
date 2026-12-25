@@ -62,7 +62,13 @@ public class OmegaSurvival : MonoBehaviour
 
     // ---------------- input ----------------
     struct Pad { public Rect r; public int touchId; public bool held; }
-    Pad padLeft, padRight, padJump;
+    Pad padLeft, padRight, padJump, padDig;
+
+    // slice 2: resources
+    int wood, stone, dirt;
+    bool hasPickaxe;            // crafting arrives in slice 3
+    string toast = "";
+    float toastT;
 
     // =========================================================
     //  BOOT
@@ -152,8 +158,8 @@ public class OmegaSurvival : MonoBehaviour
         }
     }
 
-    // trunk is decoration for slice 1: it must never wall the player in
-    static bool IsSolid(byte t) { return t != Air && t != Water && t != Trunk; }
+    // slice 2: a trunk stops the player, and you chop it to get through
+    static bool IsSolid(byte t) { return t != Air && t != Water; }
 
     byte TileAt(int x, int y)
     {
@@ -239,6 +245,11 @@ public class OmegaSurvival : MonoBehaviour
         DontDestroyOnLoad(go);
 
         int x = WorldW / 2;
+        for (int d = 0; d < 40; d++)
+        {
+            int cx = WorldW / 2 + d;
+            if (cx < WorldW - 2 && tiles[(SurfaceAt(cx) + 1) * WorldW + cx] != Trunk) { x = cx; break; }
+        }
         int s = SurfaceAt(x);
         pos = new Vector2(x + 0.5f, s + 1f + PlayerH * 0.5f);
         vel = Vector2.zero;
@@ -260,6 +271,8 @@ public class OmegaSurvival : MonoBehaviour
         UpdateCamera(dt);
         DrawTiles();
 
+        if (toastT > 0f) toastT -= dt;
+
         fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(0.0001f, dt), 0.05f);
         fpsTimer += dt;
         if (fpsTimer > 5f) { fpsTimer = 0f; Debug.Log("FPS " + fpsSmooth.ToString("0.0") + "  tiles drawn " + usedPool); }
@@ -277,6 +290,7 @@ public class OmegaSurvival : MonoBehaviour
         padLeft.r = new Rect(m, y, s, s);
         padRight.r = new Rect(m + s + m * 0.5f, y, s, s);
         padJump.r = new Rect(Screen.width - s - m, y, s, s);
+        padDig.r = new Rect(Screen.width - s * 2 - m * 2.2f, y, s, s);
     }
 
     void ReadInput(out float move, out bool jumpPressed)
@@ -287,6 +301,7 @@ public class OmegaSurvival : MonoBehaviour
         if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) move -= 1f;
         if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) move += 1f;
         if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow)) jumpPressed = true;
+        if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.F)) TryDig();
 
         LayoutPads();
         int tc = Input.touchCount;
@@ -299,6 +314,7 @@ public class OmegaSurvival : MonoBehaviour
                 if (padLeft.r.Contains(p)) { move -= 1f; }
                 else if (padRight.r.Contains(p)) { move += 1f; }
                 else if (padJump.r.Contains(p)) { jumpPressed = true; }
+                else if (padDig.r.Contains(p) && t.phase == TouchPhase.Began) { TryDig(); }
             }
         }
 
@@ -309,6 +325,7 @@ public class OmegaSurvival : MonoBehaviour
             if (padLeft.r.Contains(p)) move -= 1f;
             else if (padRight.r.Contains(p)) move += 1f;
             if (padJump.r.Contains(p) && Input.GetMouseButtonDown(0)) jumpPressed = true;
+            if (padDig.r.Contains(p) && Input.GetMouseButtonDown(0)) TryDig();
         }
     }
 
@@ -382,6 +399,64 @@ public class OmegaSurvival : MonoBehaviour
             for (int x = x0; x <= x1; x++)
                 if (IsSolid(TileAt(x, fy))) { grounded = true; break; }
         }
+    }
+
+    // =========================================================
+    //  DIG / CHOP  (slice 2)
+    // =========================================================
+    void InvalidateTiles() { lastMinX = int.MinValue; }
+
+    void ShowToast(string m) { toast = m; toastT = 1.6f; }
+
+    void TryDig()
+    {
+        int dir = facingRight ? 1 : -1;
+        int px = Mathf.FloorToInt(pos.x);
+        int feet = Mathf.FloorToInt(pos.y - PlayerH * 0.5f);
+
+        if (DigAt(px + dir, feet)) return;
+        if (DigAt(px + dir, feet - 1)) return;
+        if (DigAt(px + dir, feet + 1)) return;
+
+        // Digging the ground you stand on: only if the tile two below your feet is solid,
+        // so you drop exactly one tile and can always jump back up (rule 6).
+        byte under = TileAt(px, feet - 1);
+        if (under != Air && under != Water)
+        {
+            if (!IsSolid(TileAt(px, feet - 2))) { ShowToast("too deep here - dig forward instead"); return; }
+            DigAt(px, feet - 1);
+            return;
+        }
+        ShowToast("nothing to dig here");
+    }
+
+    bool DigAt(int tx, int ty)
+    {
+        byte t = TileAt(tx, ty);
+        if (t == Air || t == Water) return false;
+
+        if (t == Trunk)
+        {
+            tiles[ty * WorldW + tx] = Air;
+            wood++;
+            ShowToast("+1 wood  (" + wood + ")");
+            InvalidateTiles();
+            return true;
+        }
+        if (t == Stone || t == DeepStone)
+        {
+            if (!hasPickaxe) { ShowToast("need a pickaxe for stone"); return true; }
+            tiles[ty * WorldW + tx] = Air;
+            stone++;
+            ShowToast("+1 stone  (" + stone + ")");
+            InvalidateTiles();
+            return true;
+        }
+        tiles[ty * WorldW + tx] = Air;
+        dirt++;
+        ShowToast("+1 dirt  (" + dirt + ")");
+        InvalidateTiles();
+        return true;
     }
 
     // =========================================================
@@ -507,6 +582,7 @@ public class OmegaSurvival : MonoBehaviour
         DrawPad(padLeft.r, "<");
         DrawPad(padRight.r, ">");
         DrawPad(padJump.r, "^");
+        DrawPad(padDig.r, "DIG");
 
         DrawRect(new Rect(bx - 2, by - 2, bw + 4, bh + 4), new Color(0f, 0f, 0f, 0.65f));
         DrawRect(new Rect(bx, by, bw, bh), new Color(0.22f, 0.10f, 0.10f, 0.9f));
@@ -515,7 +591,16 @@ public class OmegaSurvival : MonoBehaviour
 
         GUI.Label(new Rect(bx + bw + 8, by - 2, 220, bh + 4), "HP " + Mathf.CeilToInt(health), stBig);
         GUI.Label(new Rect(Screen.width - 260 - m, m, 260, bh), "FPS " + fpsSmooth.ToString("0"), stRight);
-        GUI.Label(new Rect(bx, by + bh + 6, 400, bh), "OMEGA SURVIVAL", stSmall);
+        GUI.Label(new Rect(bx, by + bh + 6, 500, bh), "OMEGA SURVIVAL", stSmall);
+        GUI.Label(new Rect(bx, by + bh + 6 + bh, 560, bh),
+                  "wood " + wood + "   stone " + stone + "   dirt " + dirt, stSmall);
+        if (toastT > 0f && toast.Length > 0)
+        {
+            float tw = Mathf.Min(Screen.width * 0.7f, 620f);
+            var tr = new Rect((Screen.width - tw) * 0.5f, Screen.height * 0.18f, tw, bh * 1.6f);
+            DrawRect(tr, new Color(0f, 0f, 0f, 0.55f));
+            GUI.Label(tr, toast, stPad);
+        }
     }
 
     void DrawPad(Rect r, string glyph)
@@ -550,6 +635,7 @@ public class OmegaTextureImport : AssetPostprocessor
         ti.npotScale = TextureImporterNPOTScale.None;
         ti.spritePixelsPerUnit = 16f;
         ti.maxTextureSize = 2048;
+        Debug.Log("OmegaTextureImport: " + assetPath + " -> Point/Uncompressed/PPU16");
     }
 }
 
