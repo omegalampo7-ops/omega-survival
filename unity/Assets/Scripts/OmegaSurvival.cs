@@ -17,10 +17,10 @@ public class OmegaSurvival : MonoBehaviour
     const int WorldH = 120;
     const int SurfaceRow = 78;          // average ground row, y counts up
 
-    const byte Air = 0, Grass = 1, Dirt = 2, Stone = 3, DeepStone = 4, Trunk = 5, Sand = 6, Water = 7;
+    const byte Air = 0, Grass = 1, Dirt = 2, Stone = 3, DeepStone = 4, Trunk = 5, Sand = 6, Water = 7, Table = 8;
 
     static byte[] tiles;
-    static readonly string[] TileNames = { null, "tile-grass", "tile-dirt", "tile-stone", "tile-deep-stone", "tile-wood-trunk", "tile-sand", "tile-water" };
+    static readonly string[] TileNames = { null, "tile-grass", "tile-dirt", "tile-stone", "tile-deep-stone", "tile-wood-trunk", "tile-sand", "tile-water", "tile-plank" };
     static Sprite[] tileSprites;
 
     // ---------------- player ----------------
@@ -57,18 +57,25 @@ public class OmegaSurvival : MonoBehaviour
     float fpsSmooth = 60f;
     float fpsTimer;
     // GUIStyles are built once: creating one per OnGUI call is garbage every frame.
-    GUIStyle stBig, stSmall, stRight, stPad;
+    GUIStyle stBig, stSmall, stRight, stPad, stCenter;
     int styleH = -1;
 
     // ---------------- input ----------------
     struct Pad { public Rect r; public int touchId; public bool held; }
-    Pad padLeft, padRight, padJump, padDig;
+    Pad padLeft, padRight, padJump, padDig, padAct;
 
-    // slice 2: resources
+    // slice 2/3: resources and the quest chain
     int wood, stone, dirt;
-    bool hasPickaxe;            // crafting arrives in slice 3
+    bool hasPickaxe;
     string toast = "";
     float toastT;
+
+    // slice 3 quest: 8 wood -> craft table -> PLACE it -> dig 40 m -> stone pickaxe
+    enum Stage { GatherWood, CraftTable, PlaceTable, DigDeep, CraftPickaxe, Done }
+    Stage stage = Stage.GatherWood;
+    bool tableCrafted;
+    int stoneHitTile = -1, stoneHits;   // stone takes 3 hits by hand, 1 with the pickaxe
+    int depth;
 
     // =========================================================
     //  BOOT
@@ -273,6 +280,10 @@ public class OmegaSurvival : MonoBehaviour
 
         if (toastT > 0f) toastT -= dt;
 
+        depth = SurfaceRow - Mathf.FloorToInt(pos.y - PlayerH * 0.5f);
+        if (stage == Stage.GatherWood && wood >= 8) { stage = Stage.CraftTable; ShowToast("8 wood! craft the table"); }
+        if (stage == Stage.DigDeep && depth >= 40) { stage = Stage.CraftPickaxe; ShowToast("40 m deep! craft the stone pickaxe"); }
+
         fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(0.0001f, dt), 0.05f);
         fpsTimer += dt;
         if (fpsTimer > 5f) { fpsTimer = 0f; Debug.Log("FPS " + fpsSmooth.ToString("0.0") + "  tiles drawn " + usedPool); }
@@ -291,6 +302,7 @@ public class OmegaSurvival : MonoBehaviour
         padRight.r = new Rect(m + s + m * 0.5f, y, s, s);
         padJump.r = new Rect(Screen.width - s - m, y, s, s);
         padDig.r = new Rect(Screen.width - s * 2 - m * 2.2f, y, s, s);
+        padAct.r = new Rect(Screen.width - s - m, y - s - m * 0.6f, s, s * 0.8f);
     }
 
     void ReadInput(out float move, out bool jumpPressed)
@@ -302,6 +314,7 @@ public class OmegaSurvival : MonoBehaviour
         if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) move += 1f;
         if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow)) jumpPressed = true;
         if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.F)) TryDig();
+        if (Input.GetKeyDown(KeyCode.Q)) TryAct();
 
         LayoutPads();
         int tc = Input.touchCount;
@@ -315,6 +328,7 @@ public class OmegaSurvival : MonoBehaviour
                 else if (padRight.r.Contains(p)) { move += 1f; }
                 else if (padJump.r.Contains(p)) { jumpPressed = true; }
                 else if (padDig.r.Contains(p) && t.phase == TouchPhase.Began) { TryDig(); }
+                else if (padAct.r.Contains(p) && t.phase == TouchPhase.Began) { TryAct(); }
             }
         }
 
@@ -326,6 +340,7 @@ public class OmegaSurvival : MonoBehaviour
             else if (padRight.r.Contains(p)) move += 1f;
             if (padJump.r.Contains(p) && Input.GetMouseButtonDown(0)) jumpPressed = true;
             if (padDig.r.Contains(p) && Input.GetMouseButtonDown(0)) TryDig();
+            if (padAct.r.Contains(p) && Input.GetMouseButtonDown(0)) TryAct();
         }
     }
 
@@ -406,6 +421,54 @@ public class OmegaSurvival : MonoBehaviour
     // =========================================================
     void InvalidateTiles() { lastMinX = int.MinValue; }
 
+    string ActLabel()
+    {
+        switch (stage)
+        {
+            case Stage.CraftTable: return "CRAFT";
+            case Stage.PlaceTable: return "PLACE";
+            case Stage.CraftPickaxe: return "CRAFT";
+            default: return "ACT";
+        }
+    }
+
+    void TryAct()
+    {
+        if (stage == Stage.CraftTable)
+        {
+            if (wood < 8) { ShowToast("need 8 wood (" + wood + "/8)"); return; }
+            wood -= 8;
+            tableCrafted = true;
+            stage = Stage.PlaceTable;
+            ShowToast("table crafted - now PLACE it in the world");
+            return;
+        }
+        if (stage == Stage.PlaceTable)
+        {
+            int dir = facingRight ? 1 : -1;
+            int px = Mathf.FloorToInt(pos.x);
+            int feet = Mathf.FloorToInt(pos.y - PlayerH * 0.5f);
+            int tx = px + dir, ty = feet;
+            if (TileAt(tx, ty) != Air) { ShowToast("no room in front - move to open ground"); return; }
+            tiles[ty * WorldW + tx] = Table;
+            tableCrafted = false;
+            stage = Stage.DigDeep;
+            ShowToast("table placed. quest done. now dig to 40 m");
+            InvalidateTiles();
+            return;
+        }
+        if (stage == Stage.CraftPickaxe)
+        {
+            if (wood < 5 || stone < 3) { ShowToast("need 5 wood + 3 stone (have " + wood + " / " + stone + ")"); return; }
+            wood -= 5; stone -= 3;
+            hasPickaxe = true;
+            stage = Stage.Done;
+            ShowToast("stone pickaxe crafted - stone now breaks in one hit");
+            return;
+        }
+        ShowToast("nothing to craft right now");
+    }
+
     void ShowToast(string m) { toast = m; toastT = 1.6f; }
 
     void TryDig()
@@ -445,8 +508,16 @@ public class OmegaSurvival : MonoBehaviour
         }
         if (t == Stone || t == DeepStone)
         {
-            if (!hasPickaxe) { ShowToast("need a pickaxe for stone"); return true; }
-            tiles[ty * WorldW + tx] = Air;
+            int idx = ty * WorldW + tx;
+            if (!hasPickaxe)
+            {
+                // by hand: three hits on the same tile
+                if (stoneHitTile != idx) { stoneHitTile = idx; stoneHits = 0; }
+                stoneHits++;
+                if (stoneHits < 3) { ShowToast("stone is hard - " + (3 - stoneHits) + " more hit(s), or craft a pickaxe"); return true; }
+            }
+            stoneHitTile = -1; stoneHits = 0;
+            tiles[idx] = Air;
             stone++;
             ShowToast("+1 stone  (" + stone + ")");
             InvalidateTiles();
@@ -558,6 +629,11 @@ public class OmegaSurvival : MonoBehaviour
         stRight = new GUIStyle(stSmall);
         stRight.alignment = TextAnchor.UpperRight;
 
+        stCenter = new GUIStyle(GUI.skin.label);
+        stCenter.fontSize = Mathf.RoundToInt(bh * 0.8f);
+        stCenter.normal.textColor = new Color(1f, 0.96f, 0.75f);
+        stCenter.alignment = TextAnchor.UpperCenter;
+
         stPad = new GUIStyle(GUI.skin.label);
         stPad.fontSize = Mathf.RoundToInt(padH * 0.5f);
         stPad.alignment = TextAnchor.MiddleCenter;
@@ -583,6 +659,7 @@ public class OmegaSurvival : MonoBehaviour
         DrawPad(padRight.r, ">");
         DrawPad(padJump.r, "^");
         DrawPad(padDig.r, "DIG");
+        DrawPad(padAct.r, ActLabel());
 
         DrawRect(new Rect(bx - 2, by - 2, bw + 4, bh + 4), new Color(0f, 0f, 0f, 0.65f));
         DrawRect(new Rect(bx, by, bw, bh), new Color(0.22f, 0.10f, 0.10f, 0.9f));
@@ -594,12 +671,26 @@ public class OmegaSurvival : MonoBehaviour
         GUI.Label(new Rect(bx, by + bh + 6, 500, bh), "OMEGA SURVIVAL", stSmall);
         GUI.Label(new Rect(bx, by + bh + 6 + bh, 560, bh),
                   "wood " + wood + "   stone " + stone + "   dirt " + dirt, stSmall);
+        GUI.Label(new Rect(0, m, Screen.width, bh), QuestText(), stCenter);
         if (toastT > 0f && toast.Length > 0)
         {
             float tw = Mathf.Min(Screen.width * 0.7f, 620f);
             var tr = new Rect((Screen.width - tw) * 0.5f, Screen.height * 0.18f, tw, bh * 1.6f);
             DrawRect(tr, new Color(0f, 0f, 0f, 0.55f));
             GUI.Label(tr, toast, stPad);
+        }
+    }
+
+    string QuestText()
+    {
+        switch (stage)
+        {
+            case Stage.GatherWood: return "quest: gather 8 wood (" + wood + "/8)";
+            case Stage.CraftTable: return "quest: craft the table (8 wood ready)";
+            case Stage.PlaceTable: return "quest: PLACE the table in the world";
+            case Stage.DigDeep: return "quest: dig to 40 m (depth " + depth + " m)";
+            case Stage.CraftPickaxe: return "quest: craft the stone pickaxe (5 wood + 3 stone)";
+            default: return "quest complete - keep digging";
         }
     }
 
@@ -619,6 +710,36 @@ public class OmegaSurvival : MonoBehaviour
 }
 
 #if UNITY_EDITOR
+// Runs inside the build, before assets are packed: the one place where changing
+// an importer and reimporting is safe and actually takes effect.
+public class OmegaPreBuild : UnityEditor.Build.IPreprocessBuildWithReport
+{
+    public int callbackOrder { get { return 0; } }
+
+    public void OnPreprocessBuild(UnityEditor.Build.Reporting.BuildReport report)
+    {
+        var guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Resources/Art" });
+        int n = 0;
+        foreach (var g in guids)
+        {
+            var path = AssetDatabase.GUIDToAssetPath(g);
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti == null) continue;
+            ti.textureType = TextureImporterType.Default;
+            ti.filterMode = FilterMode.Point;
+            ti.textureCompression = TextureImporterCompression.Uncompressed;
+            ti.mipmapEnabled = false;
+            ti.npotScale = TextureImporterNPOTScale.None;
+            ti.spritePixelsPerUnit = 16f;
+            ti.maxTextureSize = 2048;
+            ti.SaveAndReimport();
+            n++;
+            Debug.Log("OmegaPreBuild: reimported " + path + " as Point/Uncompressed/PPU16");
+        }
+        Debug.Log("OmegaPreBuild: " + n + " textures reconfigured before the build");
+    }
+}
+
 // Import settings must be applied when the texture is imported, not from an
 // InitializeOnLoad hook: reimporting assets during a domain reload can loop.
 public class OmegaTextureImport : AssetPostprocessor
