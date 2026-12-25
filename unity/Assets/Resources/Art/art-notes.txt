@@ -1,0 +1,1 @@
+OMEGA SURVIVAL pixel art. 16x16 tiles, player sheet 64x112 (4 cols x 7 rows). Imported Point/Uncompressed by OmegaSetup.
