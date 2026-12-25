@@ -56,6 +56,9 @@ public class OmegaSurvival : MonoBehaviour
     Texture2D white;
     float fpsSmooth = 60f;
     float fpsTimer;
+    // GUIStyles are built once: creating one per OnGUI call is garbage every frame.
+    GUIStyle stBig, stSmall, stRight, stPad;
+    int styleH = -1;
 
     // ---------------- input ----------------
     struct Pad { public Rect r; public int touchId; public bool held; }
@@ -462,46 +465,63 @@ public class OmegaSurvival : MonoBehaviour
     // =========================================================
     //  HUD
     // =========================================================
+    void EnsureStyles(float bh, float padH)
+    {
+        if (styleH == Screen.height && stBig != null) return;
+        styleH = Screen.height;
+
+        stBig = new GUIStyle(GUI.skin.label);
+        stBig.fontSize = Mathf.RoundToInt(bh * 0.9f);
+        stBig.normal.textColor = Color.white;
+        stBig.alignment = TextAnchor.MiddleLeft;
+
+        stSmall = new GUIStyle(GUI.skin.label);
+        stSmall.fontSize = Mathf.RoundToInt(bh * 0.7f);
+        stSmall.normal.textColor = Color.white;
+        stSmall.alignment = TextAnchor.UpperLeft;
+
+        stRight = new GUIStyle(stSmall);
+        stRight.alignment = TextAnchor.UpperRight;
+
+        stPad = new GUIStyle(GUI.skin.label);
+        stPad.fontSize = Mathf.RoundToInt(padH * 0.5f);
+        stPad.alignment = TextAnchor.MiddleCenter;
+        stPad.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
+    }
+
     void OnGUI()
     {
+        // Only paint on Repaint: the Layout pass would allocate for nothing.
+        if (Event.current.type != EventType.Repaint) return;
+
         float s = Mathf.Min(Screen.width, Screen.height) * 0.18f;
         s = Mathf.Clamp(s, 90f, 220f);
         float m = s * 0.22f;
-        float y = Screen.height - s - m;
+
+        float bw = Mathf.Min(Screen.width * 0.34f, 420f);
+        float bh = Mathf.Max(14f, Screen.height * 0.045f);
+        float bx = m, by = m;
+
+        EnsureStyles(bh, s);
 
         DrawPad(padLeft.r, "<");
         DrawPad(padRight.r, ">");
         DrawPad(padJump.r, "^");
 
-        // health bar, top-left
-        float bw = Mathf.Min(Screen.width * 0.34f, 420f);
-        float bh = Mathf.Max(14f, Screen.height * 0.045f);
-        float bx = m, by = m;
         DrawRect(new Rect(bx - 2, by - 2, bw + 4, bh + 4), new Color(0f, 0f, 0f, 0.65f));
         DrawRect(new Rect(bx, by, bw, bh), new Color(0.22f, 0.10f, 0.10f, 0.9f));
         float f = Mathf.Clamp01(health / MaxHealth);
         DrawRect(new Rect(bx, by, bw * f, bh), new Color(0.85f, 0.22f, 0.20f, 1f));
 
-        var st = new GUIStyle(GUI.skin.label);
-        st.fontSize = Mathf.RoundToInt(bh * 0.9f);
-        st.normal.textColor = Color.white;
-        GUI.Label(new Rect(bx + bw + 8, by - 2, 200, bh + 4), "HP " + Mathf.CeilToInt(health), st);
-
-        st.fontSize = Mathf.RoundToInt(bh * 0.7f);
-        st.alignment = TextAnchor.UpperRight;
-        GUI.Label(new Rect(Screen.width - 260 - m, m, 260, bh), "FPS " + fpsSmooth.ToString("0"), st);
-        st.alignment = TextAnchor.UpperLeft;
-        GUI.Label(new Rect(bx, by + bh + 6, 400, bh), "OMEGA SURVIVAL", st);
+        GUI.Label(new Rect(bx + bw + 8, by - 2, 220, bh + 4), "HP " + Mathf.CeilToInt(health), stBig);
+        GUI.Label(new Rect(Screen.width - 260 - m, m, 260, bh), "FPS " + fpsSmooth.ToString("0"), stRight);
+        GUI.Label(new Rect(bx, by + bh + 6, 400, bh), "OMEGA SURVIVAL", stSmall);
     }
 
     void DrawPad(Rect r, string glyph)
     {
         DrawRect(r, new Color(0.05f, 0.07f, 0.10f, 0.55f));
-        var st = new GUIStyle(GUI.skin.label);
-        st.fontSize = Mathf.RoundToInt(r.height * 0.5f);
-        st.alignment = TextAnchor.MiddleCenter;
-        st.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
-        GUI.Label(r, glyph, st);
+        GUI.Label(r, glyph, stPad);
     }
 
     void DrawRect(Rect r, Color c)
@@ -514,6 +534,25 @@ public class OmegaSurvival : MonoBehaviour
 }
 
 #if UNITY_EDITOR
+// Import settings must be applied when the texture is imported, not from an
+// InitializeOnLoad hook: reimporting assets during a domain reload can loop.
+public class OmegaTextureImport : AssetPostprocessor
+{
+    void OnPreprocessTexture()
+    {
+        if (!assetPath.StartsWith("Assets/Resources/Art/")) return;
+        var ti = assetImporter as TextureImporter;
+        if (ti == null) return;
+        ti.textureType = TextureImporterType.Default;
+        ti.filterMode = FilterMode.Point;
+        ti.textureCompression = TextureImporterCompression.Uncompressed;
+        ti.mipmapEnabled = false;
+        ti.npotScale = TextureImporterNPOTScale.None;
+        ti.spritePixelsPerUnit = 16f;
+        ti.maxTextureSize = 2048;
+    }
+}
+
 [InitializeOnLoad]
 public static class OmegaSetup
 {
@@ -538,8 +577,6 @@ public static class OmegaSetup
         PlayerSettings.bundleVersion = "0.1.0";
         PlayerSettings.Android.bundleVersionCode = 10;
 
-        ConfigureTextures();
-
         if (!Directory.Exists("Assets/Scenes")) Directory.CreateDirectory("Assets/Scenes");
         if (!File.Exists(ScenePath))
         {
@@ -558,26 +595,5 @@ public static class OmegaSetup
         }
     }
 
-    static void ConfigureTextures()
-    {
-        var guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Resources/Art" });
-        int changed = 0;
-        foreach (var g in guids)
-        {
-            var path = AssetDatabase.GUIDToAssetPath(g);
-            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
-            if (ti == null) continue;
-            bool dirty = false;
-            if (ti.textureType != TextureImporterType.Default) { ti.textureType = TextureImporterType.Default; dirty = true; }
-            if (ti.filterMode != FilterMode.Point) { ti.filterMode = FilterMode.Point; dirty = true; }
-            if (ti.textureCompression != TextureImporterCompression.Uncompressed) { ti.textureCompression = TextureImporterCompression.Uncompressed; dirty = true; }
-            if (ti.mipmapEnabled) { ti.mipmapEnabled = false; dirty = true; }
-            if (ti.npotScale != TextureImporterNPOTScale.None) { ti.npotScale = TextureImporterNPOTScale.None; dirty = true; }
-            if (!Mathf.Approximately(ti.spritePixelsPerUnit, Ppu)) { ti.spritePixelsPerUnit = Ppu; dirty = true; }
-            if (ti.maxTextureSize < 2048) { ti.maxTextureSize = 2048; dirty = true; }
-            if (dirty) { ti.SaveAndReimport(); changed++; }
-        }
-        if (changed > 0) Debug.Log("OmegaSetup: reconfigured " + changed + " textures to pixel-art import");
-    }
 }
 #endif
