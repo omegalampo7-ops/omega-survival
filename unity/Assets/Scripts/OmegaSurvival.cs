@@ -7,75 +7,89 @@ using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 #endif
 
-// OMEGA SURVIVAL - slice 1
-// Player walks left/right, jumps, camera follows. Real 16x16 tiles from the art handoff.
-// HUD with health. On-screen touch buttons (works on phone and in the editor with the mouse).
+// OMEGA SURVIVAL - movement rebuilt on the Aground model (26 Dec 2026)
+// No jump. Four directions. Down digs the tile under your feet and you step into it.
+// Up climbs, but only where there is a wall (dirt/stone) behind or beside you.
+// You fall only when nothing holds you: no solid under your feet, no wall behind you.
 public class OmegaSurvival : MonoBehaviour
 {
     // ---------------- world ----------------
     const int WorldW = 600;
     const int WorldH = 120;
-    const int SurfaceRow = 78;          // average ground row, y counts up
+    const int SurfaceRow = 78;
 
     const byte Air = 0, Grass = 1, Dirt = 2, Stone = 3, DeepStone = 4, Trunk = 5, Sand = 6, Water = 7, Table = 8;
 
-    static byte[] tiles;
+    static byte[] tiles;      // foreground: what stops you and what you dig
+    static byte[] walls;      // background: the dirt behind you, what you climb
     static readonly string[] TileNames = { null, "tile-grass", "tile-dirt", "tile-stone", "tile-deep-stone", "tile-wood-trunk", "tile-sand", "tile-water", "tile-plank" };
     static Sprite[] tileSprites;
 
-    // ---------------- player ----------------
+    // ---------------- player: one cell at a time ----------------
     const float Ppu = 16f;
-    const float PlayerW = 0.62f;
-    const float PlayerH = 0.90f;
-    const float MoveSpeed = 6.0f;
-    const float JumpSpeed = 13.5f;
-    const float Gravity = -38f;
-    const float MaxFall = -28f;
+    const float WalkStep = 0.125f;
+    const float ClimbStep = 0.165f;
+    const float FallStep = 0.10f;
 
-    Vector2 pos;            // centre of the player box
-    Vector2 vel;
-    bool grounded;
+    int cx, cy;               // the cell the feet are in
+    int fx, fy;               // the cell he came from
+    float stepT = 1f;         // 0..1 of the current step
+    float stepDur = WalkStep;
+    float vx, vy;             // visual feet position, smoothed
     bool facingRight = true;
     float animT;
     float health = 100f;
     const float MaxHealth = 100f;
 
     SpriteRenderer playerSr;
-    Sprite[][] anims;       // [row][frame]
+    Sprite[][] anims;
     int curRow = -1, curFrame = -1;
 
     Camera cam;
+    int lastScreenH = -1;
 
     // ---------------- tile rendering pool ----------------
-    const int PoolMax = 1400;
+    const int PoolMax = 480;
     SpriteRenderer[] pool;
     int usedPool;
+    SpriteRenderer[] wpool;
+    int usedWall;
     int lastMinX = int.MinValue, lastMaxX, lastMinY, lastMaxY;
+
+    // ---------------- clouds (parallax, fills the sky) ----------------
+    SpriteRenderer[] clouds;
+    const int CloudCount = 5;
+    const float CloudSpacing = 22f;
 
     // ---------------- hud ----------------
     Texture2D white;
     float fpsSmooth = 60f;
     float fpsTimer;
-    // GUIStyles are built once: creating one per OnGUI call is garbage every frame.
     GUIStyle stBig, stSmall, stRight, stPad, stCenter;
     int styleH = -1;
 
-    // ---------------- input ----------------
-    struct Pad { public Rect r; public int touchId; public bool held; }
-    Pad padLeft, padRight, padJump, padDig, padAct;
+    // ---------------- rain ----------------
+    const int RainCount = 72;
+    float[] rainX, rainY, rainSpd;
 
-    // slice 2/3: resources and the quest chain
+    // ---------------- input ----------------
+    struct Pad { public Rect r; public int dir; }   // dir 0 up, 1 down, 2 left, 3 right, 4 = action
+    Pad[] pads = new Pad[5];
+    int heldDir = -1;
+    bool actPressed;
+
+    // ---------------- resources and the quest chain ----------------
     int wood, stone, dirt;
     bool hasPickaxe;
     string toast = "";
     float toastT;
-
-    // slice 3 quest: 8 wood -> craft table -> PLACE it -> dig 40 m -> stone pickaxe
     enum Stage { GatherWood, CraftTable, PlaceTable, DigDeep, CraftPickaxe, Done }
     Stage stage = Stage.GatherWood;
-    bool tableCrafted;
-    int stoneHitTile = -1, stoneHits;   // stone takes 3 hits by hand, 1 with the pickaxe
     int depth;
+
+    // ---------------- digging ----------------
+    int digX, digY, digDir;
+    float digProg, digDur;
 
     // =========================================================
     //  BOOT
@@ -98,9 +112,12 @@ public class OmegaSurvival : MonoBehaviour
         LoadSprites();
         BuildCamera();
         BuildPool();
+        BuildWallPool();
+        BuildClouds();
+        BuildRain();
         SpawnPlayer();
         white = Texture2D.whiteTexture;
-        Debug.Log("OMEGA SURVIVAL slice1: world " + WorldW + "x" + WorldH + " ready");
+        Debug.Log("OMEGA SURVIVAL aground-move: world " + WorldW + "x" + WorldH + " spawn " + cx + "," + cy);
     }
 
     // =========================================================
@@ -115,6 +132,8 @@ public class OmegaSurvival : MonoBehaviour
     void BuildWorld()
     {
         tiles = new byte[WorldW * WorldH];
+        walls = new byte[WorldW * WorldH];
+
         for (int x = 0; x < WorldW; x++)
         {
             int s = SurfaceAt(x);
@@ -125,7 +144,9 @@ public class OmegaSurvival : MonoBehaviour
                 else if (y > s - 4) t = Dirt;
                 else if (y > s - 18) t = Stone;
                 else t = DeepStone;
-                tiles[y * WorldW + x] = t;
+                int i = y * WorldW + x;
+                tiles[i] = t;
+                walls[i] = t;           // the ground body is wall behind you, all the way down
             }
         }
 
@@ -135,7 +156,6 @@ public class OmegaSurvival : MonoBehaviour
             int h = Hash(x);
             if ((h & 63) != 0) continue;
             int s = SurfaceAt(x);
-            // keep a clear gap between trees
             bool tooClose = false;
             for (int d = -6; d <= 6; d++)
             {
@@ -165,13 +185,37 @@ public class OmegaSurvival : MonoBehaviour
         }
     }
 
-    // slice 2: a trunk stops the player, and you chop it to get through
-    static bool IsSolid(byte t) { return t != Air && t != Water; }
+    static bool Solid(byte t) { return t != Air && t != Water; }
 
     byte TileAt(int x, int y)
     {
-        if (x < 0 || x >= WorldW || y < 0 || y >= WorldH) return Stone; // walls at the edges, floor at the bottom
+        if (x < 0 || x >= WorldW || y < 0 || y >= WorldH) return Stone;
         return tiles[y * WorldW + x];
+    }
+
+    bool SolidAt(int x, int y) { return Solid(TileAt(x, y)); }
+
+    bool HasWall(int x, int y)
+    {
+        if (x < 0 || x >= WorldW) return true;
+        if (y < 0) return true;
+        if (y >= WorldH) return false;
+        return walls[y * WorldW + x] != 0;
+    }
+
+    // held up by: the block under your feet, the wall behind you, or the edge you are standing on
+    bool Supported(int x, int y)
+    {
+        if (SolidAt(x, y - 1)) return true;
+        if (HasWall(x, y)) return true;
+        if (SolidAt(x - 1, y - 1)) return true;
+        if (SolidAt(x + 1, y - 1)) return true;
+        return false;
+    }
+
+    bool CanClimb(int tx, int ty)
+    {
+        return HasWall(cx, cy) || HasWall(cx, ty) || HasWall(tx, ty) || HasWall(cx - 1, ty) || HasWall(cx + 1, ty);
     }
 
     // =========================================================
@@ -199,7 +243,6 @@ public class OmegaSurvival : MonoBehaviour
             anims[r] = new Sprite[cols];
             for (int c = 0; c < cols; c++)
             {
-                // texture origin is bottom-left; row 0 of the sheet is the TOP row
                 float y = sheet.height - (r + 1) * 16;
                 anims[r][c] = Sprite.Create(sheet, new Rect(c * 16, y, 16, 16), new Vector2(0.5f, 0.0f), Ppu, 0, SpriteMeshType.FullRect);
             }
@@ -213,7 +256,7 @@ public class OmegaSurvival : MonoBehaviour
         cam = camGo.AddComponent<Camera>();
         cam.orthographic = true;
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.36f, 0.60f, 0.83f);
+        cam.backgroundColor = new Color(0.42f, 0.63f, 0.82f);
         cam.nearClipPlane = -10f;
         cam.farClipPlane = 50f;
         cam.transform.position = new Vector3(0f, 0f, -10f);
@@ -223,8 +266,11 @@ public class OmegaSurvival : MonoBehaviour
 
     void FitCamera()
     {
-        // ~13 tiles of world visible vertically, whatever the screen size
-        cam.orthographicSize = 6.5f;
+        // 10.4 tiles tall, and never narrower than 14 tiles wide
+        float halfH = 5.2f;
+        float halfW = halfH * cam.aspect;
+        if (halfW < 7f) halfH = Mathf.Min(9f, 7f / Mathf.Max(0.2f, cam.aspect));
+        cam.orthographicSize = halfH;
     }
 
     void BuildPool()
@@ -243,6 +289,60 @@ public class OmegaSurvival : MonoBehaviour
         }
     }
 
+    void BuildWallPool()
+    {
+        wpool = new SpriteRenderer[PoolMax];
+        var root = new GameObject("Walls");
+        DontDestroyOnLoad(root);
+        for (int i = 0; i < PoolMax; i++)
+        {
+            var go = new GameObject("w");
+            go.transform.SetParent(root.transform, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.enabled = false;
+            sr.sortingOrder = -20;
+            sr.color = new Color(0.46f, 0.44f, 0.50f, 1f);
+            wpool[i] = sr;
+        }
+    }
+
+    void BuildClouds()
+    {
+        var tex = Resources.Load<Texture2D>("Art/clouds");
+        Sprite sp = null;
+        if (tex != null)
+        {
+            tex.filterMode = FilterMode.Point;
+            sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0f, 0.5f), Ppu, 0, SpriteMeshType.FullRect);
+        }
+        var root = new GameObject("Clouds");
+        DontDestroyOnLoad(root);
+        clouds = new SpriteRenderer[CloudCount];
+        for (int i = 0; i < CloudCount; i++)
+        {
+            var go = new GameObject("c");
+            go.transform.SetParent(root.transform, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sp;
+            sr.sortingOrder = -30;
+            sr.enabled = sp != null;
+            clouds[i] = sr;
+        }
+    }
+
+    void BuildRain()
+    {
+        rainX = new float[RainCount];
+        rainY = new float[RainCount];
+        rainSpd = new float[RainCount];
+        for (int i = 0; i < RainCount; i++)
+        {
+            rainX[i] = (i * 0.6180339f) % 1f;
+            rainY[i] = ((i * 0.377f) + 0.13f) % 1f;
+            rainSpd[i] = 0.55f + ((i * 37) % 11) * 0.06f;
+        }
+    }
+
     void SpawnPlayer()
     {
         var go = new GameObject("Player");
@@ -250,15 +350,19 @@ public class OmegaSurvival : MonoBehaviour
         playerSr.sortingOrder = 10;
         DontDestroyOnLoad(go);
 
+        // fixed start: the middle of the map, on the first column with no tree in the way
         int x = WorldW / 2;
         for (int d = 0; d < 40; d++)
         {
-            int cx = WorldW / 2 + d;
-            if (cx < WorldW - 2 && tiles[(SurfaceAt(cx) + 1) * WorldW + cx] != Trunk) { x = cx; break; }
+            int xx = WorldW / 2 + d;
+            if (xx >= WorldW - 2) break;
+            int s = SurfaceAt(xx);
+            if (TileAt(xx, s + 1) == Air && TileAt(xx, s) == Grass) { x = xx; break; }
         }
-        int s = SurfaceAt(x);
-        pos = new Vector2(x + 0.5f, s + 1f + PlayerH * 0.5f);
-        vel = Vector2.zero;
+        cx = x; cy = SurfaceAt(x) + 1;
+        fx = cx; fy = cy;
+        stepT = 1f;
+        vx = cx + 0.5f; vy = cy;
     }
 
     // =========================================================
@@ -268,157 +372,203 @@ public class OmegaSurvival : MonoBehaviour
     {
         float dt = Time.deltaTime;
         if (dt > 0.1f) dt = 0.1f;
-
-        ReadInput(out float move, out bool jumpPressed);
-        Step(dt, move, jumpPressed);
-
         animT += dt;
+
+        ReadInput();
+
+        if (stepT < 1f)
+        {
+            stepT += dt / stepDur;
+            if (stepT > 1f) stepT = 1f;
+        }
+        else
+        {
+            TickDig(dt);
+            if (digDur <= 0f) TickMove();
+        }
+
+        UpdateVisual();
         UpdateSprite();
         UpdateCamera(dt);
+        UpdateClouds();
         DrawTiles();
+        UpdateRain(dt);
 
         if (toastT > 0f) toastT -= dt;
 
-        depth = SurfaceRow - Mathf.FloorToInt(pos.y - PlayerH * 0.5f);
-        if (stage == Stage.GatherWood && wood >= 8) { stage = Stage.CraftTable; ShowToast("8 wood! craft the table"); }
-        if (stage == Stage.DigDeep && depth >= 40) { stage = Stage.CraftPickaxe; ShowToast("40 m deep! craft the stone pickaxe"); }
+        depth = SurfaceRow - cy;
+        if (stage == Stage.GatherWood && wood >= 8) { stage = Stage.CraftTable; ShowToast("8 wood - craft the table"); }
+        if (stage == Stage.DigDeep && depth >= 40) { stage = Stage.CraftPickaxe; ShowToast("40 m deep - craft the stone pickaxe"); }
 
         fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(0.0001f, dt), 0.05f);
         fpsTimer += dt;
-        if (fpsTimer > 5f) { fpsTimer = 0f; Debug.Log("FPS " + fpsSmooth.ToString("0.0") + "  tiles drawn " + usedPool); }
+        if (fpsTimer > 5f) { fpsTimer = 0f; Debug.Log("FPS " + fpsSmooth.ToString("0.0") + "  tiles " + usedPool + "  walls " + usedWall + "  cell " + cx + "," + cy); }
+    }
+
+    void TickMove()
+    {
+        if (actPressed) { actPressed = false; DoAct(); return; }
+        if (heldDir >= 0)
+        {
+            DirVec(heldDir, out int dx, out int dy);
+            TryGo(dx, dy);
+            return;
+        }
+        // nothing under you, nothing behind you: you fall
+        if (!Supported(cx, cy) && cy > 1) StepTo(cx, cy - 1, FallStep);
+    }
+
+    static void DirVec(int dir, out int dx, out int dy)
+    {
+        dx = 0; dy = 0;
+        if (dir == 0) dy = 1;
+        else if (dir == 1) dy = -1;
+        else if (dir == 2) dx = -1;
+        else if (dir == 3) dx = 1;
+    }
+
+    void TryGo(int dx, int dy)
+    {
+        int tx = cx + dx, ty = cy + dy;
+        if (tx < 1 || tx > WorldW - 2 || ty < 1 || ty > WorldH - 2) return;
+
+        byte t = TileAt(tx, ty);
+        if (t != Air && t != Water) { StartDig(tx, ty, dx, dy); return; }   // what is in the way gets dug
+
+        if (dy == 1)
+        {
+            if (!CanClimb(tx, ty)) return;      // no wall to hold: you cannot climb open air
+            StepTo(tx, ty, ClimbStep);
+            return;
+        }
+        if (dy == -1) { StepTo(tx, ty, ClimbStep); return; }
+        StepTo(tx, ty, WalkStep);
+    }
+
+    void StepTo(int nx, int ny, float dur)
+    {
+        fx = cx; fy = cy;
+        cx = nx; cy = ny;
+        stepDur = Mathf.Max(0.02f, dur);
+        stepT = 0f;
     }
 
     // =========================================================
-    //  INPUT (touch buttons + keyboard)
+    //  DIGGING
+    // =========================================================
+    float Hardness(byte t)
+    {
+        switch (t)
+        {
+            case Grass: case Dirt: case Sand: return 0.28f;
+            case Trunk: return 0.5f;
+            case Table: return 0.2f;
+            case Stone: return hasPickaxe ? 0.30f : 1.0f;
+            case DeepStone: return hasPickaxe ? 0.55f : 2.0f;
+            default: return 0.3f;
+        }
+    }
+
+    void StartDig(int tx, int ty, int dx, int dy)
+    {
+        if (digDur > 0f) return;
+        digX = tx; digY = ty;
+        digDir = dy == 1 ? 0 : (dy == -1 ? 1 : (dx < 0 ? 2 : 3));
+        digProg = 0f;
+        digDur = Hardness(TileAt(tx, ty));
+        if (dx != 0) facingRight = dx > 0;
+    }
+
+    void TickDig(float dt)
+    {
+        if (digDur <= 0f) return;
+        if (heldDir != digDir) { digDur = 0f; digProg = 0f; return; }   // let go and the work stops
+
+        digProg += dt;
+        if (digProg < digDur) return;
+
+        byte t = TileAt(digX, digY);
+        tiles[digY * WorldW + digX] = Air;
+        InvalidateTiles();
+        Collect(t);
+
+        bool below = (digX == cx && digY == cy - 1);
+        digDur = 0f; digProg = 0f;
+        if (below) StepTo(cx, cy - 1, FallStep);       // you dig the ground under you and step into the hole
+    }
+
+    void Collect(byte t)
+    {
+        if (t == Trunk) { wood++; ShowToast("+1 wood  (" + wood + ")"); return; }
+        if (t == Stone || t == DeepStone) { stone++; ShowToast("+1 stone  (" + stone + ")"); return; }
+        if (t == Table) { wood += 4; ShowToast("table picked up"); return; }
+        dirt++; ShowToast("+1 dirt  (" + dirt + ")");
+    }
+
+    void InvalidateTiles() { lastMinX = int.MinValue; }
+
+    // =========================================================
+    //  INPUT: four directions, no jump
     // =========================================================
     void LayoutPads()
     {
-        float s = Mathf.Clamp(Screen.width * 0.12f, 54f, 110f);
-        float m = Mathf.Max(10f, s * 0.18f);
-        float y = Screen.height - s - m;
-        padLeft.r = new Rect(m, y, s, s);
-        padRight.r = new Rect(m + s + m * 0.6f, y, s, s);
-        padJump.r = new Rect(Screen.width - s - m, y, s, s);
-        padDig.r = new Rect(Screen.width - s * 2f - m * 1.6f, y, s, s);
-        padAct.r = new Rect(Screen.width - s * 3f - m * 2.2f, y, s, s);
+        float s = Mathf.Clamp(Screen.width * 0.11f, 44f, 96f);
+        float gap = Mathf.Max(5f, s * 0.12f);
+        float m = Mathf.Max(9f, s * 0.18f);
+        float by = Screen.height - s - m;
+
+        pads[0] = NewPad(0, new Rect(m + s + gap, by - s - gap, s, s));   // up
+        pads[1] = NewPad(1, new Rect(m + s + gap, by, s, s));             // down
+        pads[2] = NewPad(2, new Rect(m, by, s, s));                       // left
+        pads[3] = NewPad(3, new Rect(m + (s + gap) * 2f, by, s, s));      // right
+        pads[4] = NewPad(4, new Rect(Screen.width - s - m, by, s, s));    // action
     }
 
-    void ReadInput(out float move, out bool jumpPressed)
+    static Pad NewPad(int dir, Rect r) { Pad p; p.r = r; p.dir = dir; return p; }
+
+    void ReadInput()
     {
-        move = 0f;
-        jumpPressed = false;
-
-        if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) move -= 1f;
-        if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) move += 1f;
-        if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow)) jumpPressed = true;
-        if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.F)) TryDig();
-        if (Input.GetKeyDown(KeyCode.Q)) TryAct();
-
         LayoutPads();
+        int dir = -1;
+        bool act = false;
+
+        if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) dir = 2;
+        if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) dir = 3;
+        if (Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W)) dir = 0;
+        if (Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S)) dir = 1;
+        if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.E)) act = true;
+
         int tc = Input.touchCount;
         for (int i = 0; i < tc; i++)
         {
             var t = Input.GetTouch(i);
-            if (t.phase == TouchPhase.Began || t.phase == TouchPhase.Moved || t.phase == TouchPhase.Stationary)
+            if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled) continue;
+            Vector2 p = new Vector2(t.position.x, Screen.height - t.position.y);
+            for (int k = 0; k < 5; k++)
             {
-                Vector2 p = new Vector2(t.position.x, Screen.height - t.position.y);
-                if (padLeft.r.Contains(p)) { move -= 1f; }
-                else if (padRight.r.Contains(p)) { move += 1f; }
-                else if (padJump.r.Contains(p)) { jumpPressed = true; }
-                else if (padDig.r.Contains(p) && t.phase == TouchPhase.Began) { TryDig(); }
-                else if (padAct.r.Contains(p) && t.phase == TouchPhase.Began) { TryAct(); }
+                if (!pads[k].r.Contains(p)) continue;
+                if (k == 4) { if (t.phase == TouchPhase.Began) act = true; }
+                else dir = pads[k].dir;
             }
         }
-
-        // mouse fallback for the editor
         if (tc == 0 && Input.GetMouseButton(0))
         {
             Vector2 p = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
-            if (padLeft.r.Contains(p)) move -= 1f;
-            else if (padRight.r.Contains(p)) move += 1f;
-            if (padJump.r.Contains(p) && Input.GetMouseButtonDown(0)) jumpPressed = true;
-            if (padDig.r.Contains(p) && Input.GetMouseButtonDown(0)) TryDig();
-            if (padAct.r.Contains(p) && Input.GetMouseButtonDown(0)) TryAct();
-        }
-    }
-
-    // =========================================================
-    //  PHYSICS
-    // =========================================================
-    void Step(float dt, float move, bool jumpPressed)
-    {
-        vel.x = move * MoveSpeed;
-        if (move > 0.01f) facingRight = true;
-        else if (move < -0.01f) facingRight = false;
-
-        if (jumpPressed && grounded) { vel.y = JumpSpeed; grounded = false; }
-
-        vel.y += Gravity * dt;
-        if (vel.y < MaxFall) vel.y = MaxFall;
-
-        // X
-        pos.x += vel.x * dt;
-        ResolveX();
-        // Y
-        pos.y += vel.y * dt;
-        ResolveY();
-
-        // keep the player inside the world
-        float minX = PlayerW * 0.5f + 0.01f;
-        float maxX = WorldW - PlayerW * 0.5f - 0.01f;
-        if (pos.x < minX) { pos.x = minX; vel.x = 0f; }
-        if (pos.x > maxX) { pos.x = maxX; vel.x = 0f; }
-    }
-
-    void ResolveX()
-    {
-        float halfW = PlayerW * 0.5f, halfH = PlayerH * 0.5f;
-        int x0 = Mathf.FloorToInt(pos.x - halfW + 0.001f);
-        int x1 = Mathf.FloorToInt(pos.x + halfW - 0.001f);
-        int y0 = Mathf.FloorToInt(pos.y - halfH + 0.001f);
-        int y1 = Mathf.FloorToInt(pos.y + halfH - 0.001f);
-        for (int y = y0; y <= y1; y++)
-        {
-            for (int x = x0; x <= x1; x++)
+            for (int k = 0; k < 5; k++)
             {
-                if (!IsSolid(TileAt(x, y))) continue;
-                if (vel.x > 0f) { pos.x = x - halfW - 0.001f; vel.x = 0f; return; }
-                if (vel.x < 0f) { pos.x = x + 1 + halfW + 0.001f; vel.x = 0f; return; }
+                if (!pads[k].r.Contains(p)) continue;
+                if (k == 4) { if (Input.GetMouseButtonDown(0)) act = true; }
+                else dir = pads[k].dir;
             }
         }
-    }
 
-    void ResolveY()
-    {
-        float halfW = PlayerW * 0.5f, halfH = PlayerH * 0.5f;
-        int x0 = Mathf.FloorToInt(pos.x - halfW + 0.001f);
-        int x1 = Mathf.FloorToInt(pos.x + halfW - 0.001f);
-        int y0 = Mathf.FloorToInt(pos.y - halfH + 0.001f);
-        int y1 = Mathf.FloorToInt(pos.y + halfH - 0.001f);
-        grounded = false;
-        for (int y = y0; y <= y1; y++)
-        {
-            for (int x = x0; x <= x1; x++)
-            {
-                if (!IsSolid(TileAt(x, y))) continue;
-                if (vel.y <= 0f) { pos.y = y + 1 + halfH + 0.001f; vel.y = 0f; grounded = true; return; }
-                if (vel.y > 0f) { pos.y = y - halfH - 0.001f; vel.y = 0f; return; }
-            }
-        }
-        // grounded if a solid tile is right under the feet
-        if (!grounded)
-        {
-            int fy = Mathf.FloorToInt(pos.y - halfH - 0.02f);
-            for (int x = x0; x <= x1; x++)
-                if (IsSolid(TileAt(x, fy))) { grounded = true; break; }
-        }
+        heldDir = dir;
+        if (act) actPressed = true;
     }
 
     // =========================================================
-    //  DIG / CHOP  (slice 2)
+    //  ACT: craft the table, place it, craft the pickaxe
     // =========================================================
-    void InvalidateTiles() { lastMinX = int.MinValue; }
-
     string ActLabel()
     {
         switch (stage)
@@ -426,33 +576,29 @@ public class OmegaSurvival : MonoBehaviour
             case Stage.CraftTable: return "CRAFT";
             case Stage.PlaceTable: return "PLACE";
             case Stage.CraftPickaxe: return "CRAFT";
-            default: return "ACT";
+            default: return "USE";
         }
     }
 
-    void TryAct()
+    void DoAct()
     {
         if (stage == Stage.CraftTable)
         {
             if (wood < 8) { ShowToast("need 8 wood (" + wood + "/8)"); return; }
             wood -= 8;
-            tableCrafted = true;
             stage = Stage.PlaceTable;
             ShowToast("table crafted - now PLACE it in the world");
             return;
         }
         if (stage == Stage.PlaceTable)
         {
-            int dir = facingRight ? 1 : -1;
-            int px = Mathf.FloorToInt(pos.x);
-            int feet = Mathf.FloorToInt(pos.y - PlayerH * 0.5f);
-            int tx = px + dir, ty = feet;
-            if (TileAt(tx, ty) != Air) { ShowToast("no room in front - move to open ground"); return; }
+            int d = facingRight ? 1 : -1;
+            int tx = cx + d, ty = cy;
+            if (TileAt(tx, ty) != Air) { ShowToast("no room in front - find open ground"); return; }
             tiles[ty * WorldW + tx] = Table;
-            tableCrafted = false;
             stage = Stage.DigDeep;
-            ShowToast("table placed. quest done. now dig to 40 m");
             InvalidateTiles();
+            ShowToast("table placed. now dig to 40 m");
             return;
         }
         if (stage == Stage.CraftPickaxe)
@@ -461,82 +607,31 @@ public class OmegaSurvival : MonoBehaviour
             wood -= 5; stone -= 3;
             hasPickaxe = true;
             stage = Stage.Done;
-            ShowToast("stone pickaxe crafted - stone now breaks in one hit");
+            ShowToast("stone pickaxe - stone now breaks fast");
             return;
         }
-        ShowToast("nothing to craft right now");
+        ShowToast("nothing to use right now");
     }
 
-    void ShowToast(string m) { toast = m; toastT = 1.6f; }
-
-    void TryDig()
-    {
-        int dir = facingRight ? 1 : -1;
-        int px = Mathf.FloorToInt(pos.x);
-        int feet = Mathf.FloorToInt(pos.y - PlayerH * 0.5f);
-
-        if (DigAt(px + dir, feet)) return;
-        if (DigAt(px + dir, feet - 1)) return;
-        if (DigAt(px + dir, feet + 1)) return;
-
-        // Digging the ground you stand on: only if the tile two below your feet is solid,
-        // so you drop exactly one tile and can always jump back up (rule 6).
-        byte under = TileAt(px, feet - 1);
-        if (under != Air && under != Water)
-        {
-            if (!IsSolid(TileAt(px, feet - 2))) { ShowToast("too deep here - dig forward instead"); return; }
-            DigAt(px, feet - 1);
-            return;
-        }
-        ShowToast("nothing to dig here");
-    }
-
-    bool DigAt(int tx, int ty)
-    {
-        byte t = TileAt(tx, ty);
-        if (t == Air || t == Water) return false;
-
-        if (t == Trunk)
-        {
-            tiles[ty * WorldW + tx] = Air;
-            wood++;
-            ShowToast("+1 wood  (" + wood + ")");
-            InvalidateTiles();
-            return true;
-        }
-        if (t == Stone || t == DeepStone)
-        {
-            int idx = ty * WorldW + tx;
-            if (!hasPickaxe)
-            {
-                // by hand: three hits on the same tile
-                if (stoneHitTile != idx) { stoneHitTile = idx; stoneHits = 0; }
-                stoneHits++;
-                if (stoneHits < 3) { ShowToast("stone is hard - " + (3 - stoneHits) + " more hit(s), or craft a pickaxe"); return true; }
-            }
-            stoneHitTile = -1; stoneHits = 0;
-            tiles[idx] = Air;
-            stone++;
-            ShowToast("+1 stone  (" + stone + ")");
-            InvalidateTiles();
-            return true;
-        }
-        tiles[ty * WorldW + tx] = Air;
-        dirt++;
-        ShowToast("+1 dirt  (" + dirt + ")");
-        InvalidateTiles();
-        return true;
-    }
+    void ShowToast(string m) { toast = m; toastT = 1.8f; }
 
     // =========================================================
-    //  ANIMATION
+    //  VISUALS
     // =========================================================
+    void UpdateVisual()
+    {
+        float k = stepT >= 1f ? 1f : Mathf.Clamp01(stepT);
+        vx = Mathf.Lerp(fx + 0.5f, cx + 0.5f, k);
+        vy = Mathf.Lerp(fy, cy, k);
+    }
+
     void UpdateSprite()
     {
         if (anims == null || anims[0] == null) return;
         int row, frame;
-        if (!grounded) { row = 1; frame = Mathf.FloorToInt(animT * 6f) % 4; }
-        else if (Mathf.Abs(vel.x) > 0.01f) { row = 1; frame = Mathf.FloorToInt(animT * 8f) % 4; }
+        bool moving = stepT < 1f;
+        if (moving) { row = 1; frame = Mathf.FloorToInt(animT * 8f) % 4; }
+        else if (digDur > 0f) { row = 1; frame = Mathf.FloorToInt(animT * 10f) % 4; }
         else { row = 0; frame = Mathf.FloorToInt(animT * 1.6f) % 4; }
 
         if (row != curRow || frame != curFrame)
@@ -545,32 +640,45 @@ public class OmegaSurvival : MonoBehaviour
             playerSr.sprite = anims[row][frame];
         }
         playerSr.flipX = !facingRight;
-        playerSr.transform.position = new Vector3(pos.x, pos.y - PlayerH * 0.5f, 0f);
+        playerSr.transform.position = new Vector3(vx, vy, 0f);
     }
 
-    // =========================================================
-    //  CAMERA
-    // =========================================================
     void UpdateCamera(float dt)
     {
-        // keep the player in the lower third of the screen
-        float targetY = pos.y + 2.6f;
-        Vector3 want = new Vector3(pos.x, targetY, -10f);
-        cam.transform.position = Vector3.Lerp(cam.transform.position, want, 1f - Mathf.Exp(-8f * dt));
-
-        // never show under the world or above the sky line
         float halfH = cam.orthographicSize;
+        float targetY = vy + 1.5f;                 // player sits low on the screen
+        Vector3 want = new Vector3(vx, targetY, -10f);
+        Vector3 cp = Vector3.Lerp(cam.transform.position, want, 1f - Mathf.Exp(-9f * dt));
+
         float halfW = halfH * cam.aspect;
-        float minY = halfH;
-        float maxY = WorldH - halfH;
-        var cp = cam.transform.position;
-        cp.y = Mathf.Clamp(cp.y, minY, maxY);
+        cp.y = Mathf.Clamp(cp.y, halfH - 0.5f, WorldH - halfH);
         cp.x = Mathf.Clamp(cp.x, halfW, WorldW - halfW);
+        // snap to whole art pixels so the tiles stay crisp
+        cp.x = Mathf.Round(cp.x * Ppu) / Ppu;
+        cp.y = Mathf.Round(cp.y * Ppu) / Ppu;
+        cp.z = -10f;
         cam.transform.position = cp;
 
         if (Mathf.Abs(Screen.height - lastScreenH) > 2) { lastScreenH = Screen.height; FitCamera(); }
     }
-    int lastScreenH = -1;
+
+    void UpdateClouds()
+    {
+        if (clouds == null || clouds[0] == null || clouds[0].sprite == null) return;
+        float baseX = cam.transform.position.x * 0.55f - CloudSpacing * 2f;
+        float y = SurfaceRow + 5.5f;
+        for (int i = 0; i < CloudCount; i++)
+            clouds[i].transform.position = new Vector3(Mathf.Round(baseX + i * CloudSpacing), y, 0f);
+    }
+
+    void UpdateRain(float dt)
+    {
+        for (int i = 0; i < RainCount; i++)
+        {
+            rainY[i] += rainSpd[i] * dt;
+            if (rainY[i] > 1f) { rainY[i] -= 1f; rainX[i] = (rainX[i] + 0.137f) % 1f; }
+        }
+    }
 
     // =========================================================
     //  TILE DRAWING (pooled, only when the visible range changes)
@@ -579,24 +687,36 @@ public class OmegaSurvival : MonoBehaviour
     {
         float halfH = cam.orthographicSize;
         float halfW = halfH * cam.aspect;
-        float cx = cam.transform.position.x, cy = cam.transform.position.y;
+        float camX = cam.transform.position.x, camY = cam.transform.position.y;
 
-        int minX = Mathf.Max(0, Mathf.FloorToInt(cx - halfW) - 1);
-        int maxX = Mathf.Min(WorldW - 1, Mathf.CeilToInt(cx + halfW) + 1);
-        int minY = Mathf.Max(0, Mathf.FloorToInt(cy - halfH) - 1);
-        int maxY = Mathf.Min(WorldH - 1, Mathf.CeilToInt(cy + halfH) + 1);
+        int minX = Mathf.Max(0, Mathf.FloorToInt(camX - halfW) - 1);
+        int maxX = Mathf.Min(WorldW - 1, Mathf.CeilToInt(camX + halfW) + 1);
+        int minY = Mathf.Max(0, Mathf.FloorToInt(camY - halfH) - 1);
+        int maxY = Mathf.Min(WorldH - 1, Mathf.CeilToInt(camY + halfH) + 1);
 
         if (minX == lastMinX && maxX == lastMaxX && minY == lastMinY && maxY == lastMaxY) return;
         lastMinX = minX; lastMaxX = maxX; lastMinY = minY; lastMaxY = maxY;
 
-        int i = 0;
+        int i = 0, w = 0;
         for (int y = minY; y <= maxY && i < PoolMax; y++)
         {
             int rowBase = y * WorldW;
             for (int x = minX; x <= maxX && i < PoolMax; x++)
             {
                 byte t = tiles[rowBase + x];
-                if (t == Air) continue;
+                if (t == Air)
+                {
+                    // dug out: the wall behind you stays, dark, so a tunnel is never sky
+                    byte wt = walls[rowBase + x];
+                    if (wt != Air && w < PoolMax)
+                    {
+                        var ws = wpool[w++];
+                        ws.enabled = true;
+                        ws.sprite = tileSprites[wt];
+                        ws.transform.position = new Vector3(x + 0.5f, y + 0.5f, 0f);
+                    }
+                    continue;
+                }
                 var sr = pool[i++];
                 sr.enabled = true;
                 sr.sprite = tileSprites[t];
@@ -605,6 +725,8 @@ public class OmegaSurvival : MonoBehaviour
         }
         usedPool = i;
         for (; i < PoolMax; i++) if (pool[i].enabled) pool[i].enabled = false;
+        usedWall = w;
+        for (; w < PoolMax; w++) if (wpool[w].enabled) wpool[w].enabled = false;
     }
 
     // =========================================================
@@ -616,68 +738,98 @@ public class OmegaSurvival : MonoBehaviour
         styleH = Screen.height;
 
         stBig = new GUIStyle(GUI.skin.label);
-        stBig.fontSize = Mathf.RoundToInt(bh * 0.9f);
+        stBig.fontSize = Mathf.RoundToInt(bh * 0.85f);
         stBig.normal.textColor = Color.white;
         stBig.alignment = TextAnchor.MiddleLeft;
 
         stSmall = new GUIStyle(GUI.skin.label);
-        stSmall.fontSize = Mathf.RoundToInt(bh * 0.7f);
-        stSmall.normal.textColor = Color.white;
+        stSmall.fontSize = Mathf.RoundToInt(bh * 0.66f);
+        stSmall.normal.textColor = new Color(0.92f, 0.95f, 1f);
         stSmall.alignment = TextAnchor.UpperLeft;
 
         stRight = new GUIStyle(stSmall);
         stRight.alignment = TextAnchor.UpperRight;
 
         stCenter = new GUIStyle(GUI.skin.label);
-        stCenter.fontSize = Mathf.RoundToInt(bh * 0.8f);
-        stCenter.normal.textColor = new Color(1f, 0.96f, 0.75f);
+        stCenter.fontSize = Mathf.RoundToInt(bh * 0.72f);
+        stCenter.normal.textColor = new Color(1f, 0.95f, 0.72f);
         stCenter.alignment = TextAnchor.UpperCenter;
 
         stPad = new GUIStyle(GUI.skin.label);
-        stPad.fontSize = Mathf.RoundToInt(padH * 0.5f);
+        stPad.fontSize = Mathf.RoundToInt(padH * 0.34f);
         stPad.alignment = TextAnchor.MiddleCenter;
         stPad.normal.textColor = Color.white;
         stPad.fontStyle = FontStyle.Bold;
     }
 
+    float ScreenPpu() { return Screen.height / (2f * cam.orthographicSize); }
+    float WorldToScreenY(float wy) { return Screen.height * 0.5f - (wy - cam.transform.position.y) * ScreenPpu(); }
+    float WorldToScreenX(float wx) { return Screen.width * 0.5f + (wx - cam.transform.position.x) * ScreenPpu(); }
+
     void OnGUI()
     {
-        // Only paint on Repaint: the Layout pass would allocate for nothing.
         if (Event.current.type != EventType.Repaint) return;
 
-        float s = Mathf.Min(Screen.width, Screen.height) * 0.18f;
-        s = Mathf.Clamp(s, 90f, 220f);
-        float m = s * 0.22f;
+        float bh = Mathf.Max(13f, Screen.height * 0.042f);
+        float padS = pads[0].r.width;
+        EnsureStyles(bh, padS);
 
-        float bw = Mathf.Min(Screen.width * 0.34f, 420f);
-        float bh = Mathf.Max(14f, Screen.height * 0.045f);
+        DrawWeather();
+
+        // ---- health ----
+        float bw = Mathf.Min(Screen.width * 0.30f, 320f);
+        float m = Mathf.Max(9f, padS * 0.18f);
         float bx = m, by = m;
+        DrawRect(new Rect(bx - 2, by - 2, bw + 4, bh + 4), new Color(0f, 0f, 0f, 0.8f));
+        DrawRect(new Rect(bx, by, bw, bh), new Color(0.20f, 0.09f, 0.10f, 0.95f));
+        DrawRect(new Rect(bx, by, bw * Mathf.Clamp01(health / MaxHealth), bh), new Color(0.86f, 0.24f, 0.22f, 1f));
 
-        EnsureStyles(bh, s);
+        GUI.Label(new Rect(bx + bw + 6, by - 3, 120, bh + 6), "HP " + Mathf.CeilToInt(health), stBig);
+        GUI.Label(new Rect(Screen.width - 150 - m, m, 150, bh), "FPS " + fpsSmooth.ToString("0"), stRight);
 
-        DrawPad(padLeft.r, "<");
-        DrawPad(padRight.r, ">");
-        DrawPad(padJump.r, "^");
-        DrawPad(padDig.r, "DIG");
-        DrawPad(padAct.r, ActLabel());
+        // ---- quest and inventory, under the bar ----
+        GUI.Label(new Rect(bx, by + bh + 5, Screen.width - 2 * m, bh * 1.3f), QuestText(), stSmall);
+        GUI.Label(new Rect(bx, by + bh + 5 + bh * 1.15f, Screen.width - 2 * m, bh * 1.3f),
+                  "wood " + wood + "   stone " + stone + "   dirt " + dirt + "   depth " + Mathf.Max(0, depth) + " m", stSmall);
 
-        DrawRect(new Rect(bx - 2, by - 2, bw + 4, bh + 4), new Color(0f, 0f, 0f, 0.65f));
-        DrawRect(new Rect(bx, by, bw, bh), new Color(0.22f, 0.10f, 0.10f, 0.9f));
-        float f = Mathf.Clamp01(health / MaxHealth);
-        DrawRect(new Rect(bx, by, bw * f, bh), new Color(0.85f, 0.22f, 0.20f, 1f));
+        // ---- pads ----
+        DrawPad(pads[2].r, 2, "");
+        DrawPad(pads[3].r, 3, "");
+        DrawPad(pads[1].r, 1, "");
+        DrawPad(pads[0].r, 0, "");
+        DrawPad(pads[4].r, 4, ActLabel());
 
-        GUI.Label(new Rect(bx + bw + 8, by - 2, 220, bh + 4), "HP " + Mathf.CeilToInt(health), stBig);
-        GUI.Label(new Rect(Screen.width - 260 - m, m, 260, bh), "FPS " + fpsSmooth.ToString("0"), stRight);
-        GUI.Label(new Rect(bx, by + bh + 6, 500, bh), "OMEGA SURVIVAL", stSmall);
-        GUI.Label(new Rect(bx, by + bh + 6 + bh, 560, bh),
-                  "wood " + wood + "   stone " + stone + "   dirt " + dirt, stSmall);
-        GUI.Label(new Rect(0, by + bh * 3f + 14f, Screen.width, bh * 1.4f), QuestText(), stCenter);
+        // ---- dig progress over the tile being dug ----
+        if (digDur > 0f)
+        {
+            float sx = WorldToScreenX(digX + 0.5f);
+            float sy = WorldToScreenY(digY + 0.5f);
+            float w = Mathf.Max(14f, ScreenPpu() * 0.9f);
+            DrawRect(new Rect(sx - w * 0.5f - 1, sy - 4, w + 2, 8), new Color(0f, 0f, 0f, 0.7f));
+            DrawRect(new Rect(sx - w * 0.5f, sy - 3, w * Mathf.Clamp01(digProg / digDur), 6), new Color(1f, 0.84f, 0.28f, 1f));
+        }
+
+        // ---- toast ----
         if (toastT > 0f && toast.Length > 0)
         {
-            float tw = Mathf.Min(Screen.width * 0.7f, 620f);
-            var tr = new Rect((Screen.width - tw) * 0.5f, Screen.height * 0.18f, tw, bh * 1.6f);
-            DrawRect(tr, new Color(0f, 0f, 0f, 0.55f));
+            float tw = Mathf.Min(Screen.width * 0.62f, 520f);
+            var tr = new Rect((Screen.width - tw) * 0.5f, Screen.height * 0.22f, tw, bh * 1.7f);
+            DrawRect(tr, new Color(0f, 0f, 0f, 0.6f));
             GUI.Label(tr, toast, stPad);
+        }
+    }
+
+    void DrawWeather()
+    {
+        float horizon = WorldToScreenY(SurfaceRow + 1.5f);
+        float skyH = Mathf.Clamp(horizon, 0f, Screen.height);
+        if (skyH < 6f) return;
+        DrawRect(new Rect(0, 0, Screen.width, skyH), new Color(0.04f, 0.07f, 0.13f, 0.16f));
+        for (int i = 0; i < RainCount; i++)
+        {
+            float x = rainX[i] * Screen.width;
+            float y = rainY[i] * skyH;
+            DrawRect(new Rect(x, y, 2, 10), new Color(0.74f, 0.84f, 1f, 0.38f));
         }
     }
 
@@ -685,22 +837,38 @@ public class OmegaSurvival : MonoBehaviour
     {
         switch (stage)
         {
-            case Stage.GatherWood: return "quest: gather 8 wood (" + wood + "/8)";
+            case Stage.GatherWood: return "quest: chop 8 wood (" + wood + "/8)";
             case Stage.CraftTable: return "quest: craft the table (8 wood ready)";
             case Stage.PlaceTable: return "quest: PLACE the table in the world";
-            case Stage.DigDeep: return "quest: dig to 40 m (depth " + depth + " m)";
+            case Stage.DigDeep: return "quest: dig to 40 m (depth " + Mathf.Max(0, depth) + " m)";
             case Stage.CraftPickaxe: return "quest: craft the stone pickaxe (5 wood + 3 stone)";
             default: return "quest complete - keep digging";
         }
     }
 
-    void DrawPad(Rect r, string glyph)
+    void DrawPad(Rect r, int dir, string label)
     {
-        // pixel-art button: hard corners, dark 2px border, flat fill
-        DrawRect(r, new Color(0.06f, 0.07f, 0.10f, 0.92f));
-        DrawRect(new Rect(r.x + 2f, r.y + 2f, r.width - 4f, r.height - 4f), new Color(0.20f, 0.26f, 0.34f, 0.95f));
-        DrawRect(new Rect(r.x + 2f, r.y + 2f, r.width - 4f, 2f), new Color(0.42f, 0.50f, 0.60f, 1f));
-        GUI.Label(r, glyph, stPad);
+        // pixel button: hard corners, 2 px dark border, flat fill, no gloss
+        DrawRect(r, new Color(0.05f, 0.06f, 0.09f, 0.96f));
+        DrawRect(new Rect(r.x + 2f, r.y + 2f, r.width - 4f, r.height - 4f), new Color(0.17f, 0.23f, 0.31f, 0.98f));
+        if (dir == 4) { GUI.Label(r, label, stPad); return; }
+        DrawArrow(r, dir);
+    }
+
+    void DrawArrow(Rect r, int dir)
+    {
+        float u = Mathf.Max(2f, Mathf.Floor(r.height / 10f));
+        float cxp = Mathf.Round(r.center.x);
+        float cyp = Mathf.Round(r.center.y);
+        Color c = new Color(0.87f, 0.91f, 0.97f, 1f);
+        for (int i = 0; i < 4; i++)
+        {
+            float w = u * (1f + i);
+            if (dir == 3) DrawRect(new Rect(cxp - u * 4f + i * u, cyp - w * 0.5f, u, w), c);
+            else if (dir == 2) DrawRect(new Rect(cxp + u * 4f - (i + 1) * u, cyp - w * 0.5f, u, w), c);
+            else if (dir == 0) DrawRect(new Rect(cxp - w * 0.5f, cyp + u * 4f - (i + 1) * u, w, u), c);
+            else DrawRect(new Rect(cxp - w * 0.5f, cyp - u * 4f + i * u, w, u), c);
+        }
     }
 
     void DrawRect(Rect r, Color c)
@@ -784,14 +952,14 @@ public static class OmegaSetup
         PlayerSettings.allowedAutorotateToPortrait = false;
         PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
         PlayerSettings.allowedAutorotateToLandscapeRight = true;
-        PlayerSettings.bundleVersion = "0.1.0";
+        PlayerSettings.bundleVersion = "0.2.0";
 
         // WebGL: no compression, so the build runs from any static host with no server config
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
         PlayerSettings.WebGL.decompressionFallback = true;
         PlayerSettings.WebGL.dataCaching = true;
         PlayerSettings.runInBackground = true;
-        PlayerSettings.Android.bundleVersionCode = 10;
+        PlayerSettings.Android.bundleVersionCode = 11;
 
         if (!Directory.Exists("Assets/Scenes")) Directory.CreateDirectory("Assets/Scenes");
         if (!File.Exists(ScenePath))
