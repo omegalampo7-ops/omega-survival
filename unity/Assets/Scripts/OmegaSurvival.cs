@@ -223,9 +223,8 @@ public class OmegaSurvival : MonoBehaviour
 
     void FitCamera()
     {
-        int sh = Screen.height > 0 ? Screen.height : 720;
-        int scale = Mathf.Max(1, Mathf.RoundToInt(sh / 240f));
-        cam.orthographicSize = sh / (2f * Ppu * scale);
+        // ~13 tiles of world visible vertically, whatever the screen size
+        cam.orthographicSize = 6.5f;
     }
 
     void BuildPool()
@@ -294,15 +293,14 @@ public class OmegaSurvival : MonoBehaviour
     // =========================================================
     void LayoutPads()
     {
-        float s = Mathf.Min(Screen.width, Screen.height) * 0.18f;
-        s = Mathf.Clamp(s, 90f, 220f);
-        float m = s * 0.22f;
+        float s = Mathf.Clamp(Screen.width * 0.12f, 54f, 110f);
+        float m = Mathf.Max(10f, s * 0.18f);
         float y = Screen.height - s - m;
         padLeft.r = new Rect(m, y, s, s);
-        padRight.r = new Rect(m + s + m * 0.5f, y, s, s);
+        padRight.r = new Rect(m + s + m * 0.6f, y, s, s);
         padJump.r = new Rect(Screen.width - s - m, y, s, s);
-        padDig.r = new Rect(Screen.width - s * 2 - m * 2.2f, y, s, s);
-        padAct.r = new Rect(Screen.width - s - m, y - s - m * 0.6f, s, s * 0.8f);
+        padDig.r = new Rect(Screen.width - s * 2f - m * 1.6f, y, s, s);
+        padAct.r = new Rect(Screen.width - s * 3f - m * 2.2f, y, s, s);
     }
 
     void ReadInput(out float move, out bool jumpPressed)
@@ -555,7 +553,8 @@ public class OmegaSurvival : MonoBehaviour
     // =========================================================
     void UpdateCamera(float dt)
     {
-        float targetY = pos.y + 1.5f;
+        // keep the player in the lower third of the screen
+        float targetY = pos.y + 2.6f;
         Vector3 want = new Vector3(pos.x, targetY, -10f);
         cam.transform.position = Vector3.Lerp(cam.transform.position, want, 1f - Mathf.Exp(-8f * dt));
 
@@ -637,7 +636,8 @@ public class OmegaSurvival : MonoBehaviour
         stPad = new GUIStyle(GUI.skin.label);
         stPad.fontSize = Mathf.RoundToInt(padH * 0.5f);
         stPad.alignment = TextAnchor.MiddleCenter;
-        stPad.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
+        stPad.normal.textColor = Color.white;
+        stPad.fontStyle = FontStyle.Bold;
     }
 
     void OnGUI()
@@ -671,7 +671,7 @@ public class OmegaSurvival : MonoBehaviour
         GUI.Label(new Rect(bx, by + bh + 6, 500, bh), "OMEGA SURVIVAL", stSmall);
         GUI.Label(new Rect(bx, by + bh + 6 + bh, 560, bh),
                   "wood " + wood + "   stone " + stone + "   dirt " + dirt, stSmall);
-        GUI.Label(new Rect(0, m, Screen.width, bh), QuestText(), stCenter);
+        GUI.Label(new Rect(0, by + bh * 3f + 14f, Screen.width, bh * 1.4f), QuestText(), stCenter);
         if (toastT > 0f && toast.Length > 0)
         {
             float tw = Mathf.Min(Screen.width * 0.7f, 620f);
@@ -696,7 +696,10 @@ public class OmegaSurvival : MonoBehaviour
 
     void DrawPad(Rect r, string glyph)
     {
-        DrawRect(r, new Color(0.05f, 0.07f, 0.10f, 0.55f));
+        // pixel-art button: hard corners, dark 2px border, flat fill
+        DrawRect(r, new Color(0.06f, 0.07f, 0.10f, 0.92f));
+        DrawRect(new Rect(r.x + 2f, r.y + 2f, r.width - 4f, r.height - 4f), new Color(0.20f, 0.26f, 0.34f, 0.95f));
+        DrawRect(new Rect(r.x + 2f, r.y + 2f, r.width - 4f, 2f), new Color(0.42f, 0.50f, 0.60f, 1f));
         GUI.Label(r, glyph, stPad);
     }
 
