@@ -1105,9 +1105,14 @@ public class OmegaSurvival : MonoBehaviour
         LabelOutlined(stRight, new Rect(Screen.width - 190 - m, by + bh * 5.9f, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms");
 
         // ---- quest and inventory, under the bar ----
-        LabelOutlined(stSmall, new Rect(m, by + bh + 8, Screen.width - 2 * m, bh * 2.6f), QuestText());
-        LabelOutlined(stSmall, new Rect(m, by + bh + 8 + bh * 2.15f, Screen.width - 2 * m, bh * 2.6f),
-                      L.Counters(wood, stone, dirt));
+        // One right edge for the whole HUD (main, 09:08): every row ends at Screen.width - m,
+        // measured with CalcSize so the row sits exactly on that edge whatever its length.
+        string questLine = QuestText();
+        float qw = stSmall.CalcSize(new GUIContent(questLine)).x + 8f;
+        LabelOutlined(stSmall, new Rect(Screen.width - m - qw, by + bh + 8, qw, bh * 2.6f), questLine);
+        string counterLine = L.Counters(wood, stone, dirt);
+        float cw = stSmall.CalcSize(new GUIContent(counterLine)).x + 8f;
+        LabelOutlined(stSmall, new Rect(Screen.width - m - cw, by + bh + 8 + bh * 2.15f, cw, bh * 2.6f), counterLine);
 
         // ---- pads ----
         DrawPad(pads[2].r, 2, "");
