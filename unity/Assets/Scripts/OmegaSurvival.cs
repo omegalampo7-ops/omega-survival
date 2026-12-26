@@ -123,6 +123,8 @@ public class OmegaSurvival : MonoBehaviour
     Pad[] pads = new Pad[5];
     int heldDir = -1;
     bool actPressed;
+    int padHeld = -1;        // set by IMGUI events, works without the legacy Input class
+    bool padAct;             // a pad action press is waiting to be consumed
 
     // ---------------- resources and the quest chain ----------------
     // the real store is Inventory.cs; these four keep every existing line of quest code working.
@@ -529,8 +531,8 @@ public class OmegaSurvival : MonoBehaviour
         if (pads == null || pads.Length < 5) return;
         if (pads[3].r.width <= 0f || pads[4].r.width <= 0f) return;   // pads not laid out yet
 
-        float left = pads[3].r.xMax + 4f;
-        float right = pads[4].r.x - 4f;
+        float left = pads[3].r.xMax + 5f;    // +1 for the slot border drawn outside r: 4 px of clear space
+        float right = pads[4].r.x - 5f;
         float avail = right - left;
         if (avail < 40f) return;                                     // no room: draw nothing rather than cover a button
 
@@ -1155,8 +1157,38 @@ public class OmegaSurvival : MonoBehaviour
         }
 #endif
 
+        // IMGUI pad input wins when it is set: it does not need the legacy Input class at all
+        if (padHeld >= 0) dir = padHeld;
+        if (padAct) { act = true; padAct = false; }
+
         heldDir = dir;
         if (act) actPressed = true;
+    }
+
+    // Pads from IMGUI events, so a build with the new Input System only still plays.
+    // Single pointer here; the legacy touch loop handles multi-touch when it is available.
+    void HandlePadEvents()
+    {
+        var e = Event.current;
+        if (e == null) return;
+        if (e.type == EventType.MouseDown || e.type == EventType.MouseDrag)
+        {
+            Vector2 p = e.mousePosition;
+            for (int k = 0; k < 5; k++)
+            {
+                if (pads[k].r.width <= 0f) continue;
+                if (!pads[k].r.Contains(p)) continue;
+                if (k == 4) { if (e.type == EventType.MouseDown) padAct = true; }
+                else padHeld = pads[k].dir;
+                e.Use();
+                return;
+            }
+            if (e.type == EventType.MouseDrag) padHeld = -1;   // dragged off the pad
+        }
+        else if (e.type == EventType.MouseUp)
+        {
+            padHeld = -1;
+        }
     }
 
     // =========================================================
@@ -1695,6 +1727,8 @@ public class OmegaSurvival : MonoBehaviour
 
     void OnGUI()
     {
+        HandlePadEvents();                       // every event type, not only Repaint
+        if (Event.current == null) return;
         if (Event.current.type != EventType.Repaint) return;
 
         float bh = Mathf.Max(13f, Screen.height * 0.042f);
