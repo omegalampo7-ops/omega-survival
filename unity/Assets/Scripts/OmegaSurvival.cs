@@ -965,15 +965,15 @@ public class OmegaSurvival : MonoBehaviour
     // Arabic in a smooth serif face next to pixel blocks read as a different game, so the
     // dynamic atlas is sampled with Point filtering and built without anti-aliasing.
     static Font arFont;
-    static void PointFilterFont(Font f)
+    static void SmoothFont(Font f)
     {
         if (f == null || f.material == null) return;
         var t = f.material.mainTexture;
-        if (t != null) t.filterMode = FilterMode.Point;
+        if (t != null) t.filterMode = FilterMode.Bilinear;   // Point broke the thin Arabic strokes apart
     }
     static void OnFontRebuilt(Font f)
     {
-        if (f == arFont) PointFilterFont(f);
+        if (f == arFont) SmoothFont(f);
     }
 
     // White HUD text disappears into the sky, so every HUD string gets a 1 px black outline.
@@ -1004,7 +1004,7 @@ public class OmegaSurvival : MonoBehaviour
         if (uiFont != null)
         {
             arFont = uiFont;
-            PointFilterFont(uiFont);
+            SmoothFont(uiFont);
             Font.textureRebuilt -= OnFontRebuilt;
             Font.textureRebuilt += OnFontRebuilt;      // the dynamic atlas is rebuilt as new glyphs appear
         }
@@ -1012,13 +1012,13 @@ public class OmegaSurvival : MonoBehaviour
 
         stBig = new GUIStyle(GUI.skin.label);
         if (uiFont != null) stBig.font = uiFont;
-        stBig.fontSize = Mathf.RoundToInt(bh * 0.85f * k);
+        stBig.fontSize = Mathf.RoundToInt(bh * 1.10f * k);
         stBig.normal.textColor = Color.white;
         stBig.alignment = TextAnchor.MiddleLeft;
 
         stSmall = new GUIStyle(GUI.skin.label);
         if (uiFont != null) stSmall.font = uiFont;
-        stSmall.fontSize = Mathf.RoundToInt(bh * 0.66f * k);
+        stSmall.fontSize = Mathf.RoundToInt(bh * 0.86f * k);
         stSmall.normal.textColor = new Color(0.92f, 0.95f, 1f);
         stSmall.alignment = TextAnchor.UpperLeft;
 
@@ -1032,7 +1032,7 @@ public class OmegaSurvival : MonoBehaviour
 
         stPad = new GUIStyle(GUI.skin.label);
         if (uiFont != null) stPad.font = uiFont;
-        stPad.fontSize = Mathf.RoundToInt(padH * 0.30f * k);
+        stPad.fontSize = Mathf.RoundToInt(padH * 0.38f * k);
         stPad.alignment = TextAnchor.MiddleCenter;
         stPad.normal.textColor = Color.white;
         stPad.fontStyle = FontStyle.Bold;
@@ -1041,7 +1041,7 @@ public class OmegaSurvival : MonoBehaviour
 
         stToast = new GUIStyle(GUI.skin.label);        // small: the toast must never shout over the hero
         if (uiFont != null) stToast.font = uiFont;
-        stToast.fontSize = Mathf.RoundToInt(padH * 0.12f * (Ar.On ? 1.35f : 1f));
+        stToast.fontSize = Mathf.RoundToInt(padH * 0.155f * (Ar.On ? 1.30f : 1f));
         stToast.alignment = TextAnchor.MiddleCenter;
         stToast.normal.textColor = Color.white;
         stToast.wordWrap = false;
@@ -1070,7 +1070,7 @@ public class OmegaSurvival : MonoBehaviour
         DrawRect(new Rect(bx, by, bw, bh), new Color(0.20f, 0.09f, 0.10f, 0.95f));
         DrawRect(new Rect(bx, by, bw * Mathf.Clamp01(health / MaxHealth), bh), new Color(0.86f, 0.24f, 0.22f, 1f));
 
-        LabelOutlined(stBig, new Rect(bx + bw + 6, by - 3, 140, bh + 6), L.HP(Mathf.CeilToInt(health)));
+        LabelOutlined(stBig, new Rect(bx + bw + 6, by - 4, 210, bh + 8), L.HP(Mathf.CeilToInt(health)));
         LabelOutlined(stRight, new Rect(Screen.width - 190 - m, m, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms");
 
         // ---- quest and inventory, under the bar ----
@@ -1098,11 +1098,12 @@ public class OmegaSurvival : MonoBehaviour
         // ---- toast ----
         if (toastT > 0f && toast.Length > 0)
         {
-            float tw = Mathf.Min(Screen.width * 0.42f, 340f);
-            float th = bh * 0.95f;
+            float tw = Mathf.Min(Screen.width * 0.62f, 470f);
+            float th = bh * 1.15f;
             // the toast sits just above the pad row: it must never cover the hero
             var tr = new Rect((Screen.width - tw) * 0.5f, Screen.height - padS - m - th - 8f, tw, th);
-            DrawRect(tr, new Color(0f, 0f, 0f, 0.55f));
+            DrawRect(new Rect(tr.x - 1, tr.y - 1, tr.width + 2, tr.height + 2), new Color(0.86f, 0.88f, 0.92f, 0.85f));  // light edge
+            DrawRect(tr, new Color(0.02f, 0.02f, 0.03f, 0.86f));                                                        // near-black plate
             LabelOutlined(stToast, tr, toast);
         }
     }
@@ -1228,7 +1229,7 @@ public class OmegaTextureImport : AssetPostprocessor
         if (fi == null) return;
         fi.fontTextureCase = FontTextureCase.Dynamic;   // any glyph the HUD asks for is rendered on demand
         fi.includeFontData = true;                      // embed the TTF so WebGL and Android have it
-        fi.fontRenderingMode = FontRenderingMode.HintedRaster;  // no anti-aliasing: the atlas stays hard pixels
+        fi.fontRenderingMode = FontRenderingMode.HintedSmooth;  // anti-aliased: Arabic strokes are too thin to survive without it
         fi.fontSize = 32;
         Debug.Log("OmegaFontImport: " + assetPath + " -> dynamic, embedded");
     }
