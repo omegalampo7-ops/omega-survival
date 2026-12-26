@@ -190,12 +190,31 @@ public class OmegaSurvival : MonoBehaviour
     {
         surfCache = new int[WorldW];
         for (int x = 0; x < WorldW; x++) surfCache[x] = SurfaceAt(x);
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = 0; pass < 3; pass++)
+        {
+            // single-column dips
             for (int x = 1; x < WorldW - 1; x++)
             {
                 int a = surfCache[x - 1], b = surfCache[x], c = surfCache[x + 1];
-                if (b < a && b < c) surfCache[x] = Mathf.Min(a, c);   // fill a one-column dip
+                if (b < a && b < c) surfCache[x] = Mathf.Min(a, c);
             }
+            // short runs (2..3 columns) that sit lower or higher than both neighbours
+            int i0 = 0;
+            while (i0 < WorldW)
+            {
+                int i1 = i0;
+                while (i1 + 1 < WorldW && surfCache[i1 + 1] == surfCache[i0]) i1++;
+                int len = i1 - i0 + 1;
+                if (len >= 2 && len <= 3 && i0 > 0 && i1 < WorldW - 1)
+                {
+                    int left = surfCache[i0 - 1], right = surfCache[i1 + 1];
+                    int h = surfCache[i0];
+                    if (left == right && h != left && Mathf.Abs(h - left) == 1)
+                        for (int k = i0; k <= i1; k++) surfCache[k] = left;
+                }
+                i0 = i1 + 1;
+            }
+        }
     }
 
     static int SurfaceCol(int x)
@@ -721,21 +740,26 @@ public class OmegaSurvival : MonoBehaviour
     {
         if (mountains == null || mountains[0] == null || mountains[0][0].sprite == null) return;
         float camX = cam.transform.position.x;
+        float halfW = cam.orthographicSize * cam.aspect;
         for (int m = 0; m < mountains.Length; m++)
         {
-            float baseX = camX * MountainParallax[m] - MountainSpacing * 2f;
+            float shift = camX * MountainParallax[m];
+            float grid = Mathf.Floor((camX - halfW - shift) / MountainSpacing) * MountainSpacing + shift;
             for (int i = 0; i < MountainCopies; i++)
-                mountains[m][i].transform.position = new Vector3(Mathf.Round(baseX + i * MountainSpacing), SurfaceRow + 1f, 0f);
+                mountains[m][i].transform.position = new Vector3(Mathf.Round(grid + i * MountainSpacing), SurfaceRow - 1f, 0f);
         }
     }
 
     void UpdateClouds()
     {
         if (clouds == null || clouds[0] == null || clouds[0].sprite == null) return;
-        float baseX = cam.transform.position.x * 0.55f - CloudSpacing * 2f;
-        float y = SurfaceRow + 5.5f;
+        float camX = cam.transform.position.x;
+        float halfW = cam.orthographicSize * cam.aspect;
+        float shift = camX * 0.55f;
+        float grid = Mathf.Floor((camX - halfW - shift) / CloudSpacing) * CloudSpacing + shift;
+        float y = SurfaceRow + 3.2f;
         for (int i = 0; i < CloudCount; i++)
-            clouds[i].transform.position = new Vector3(Mathf.Round(baseX + i * CloudSpacing), y, 0f);
+            clouds[i].transform.position = new Vector3(Mathf.Round(grid + i * CloudSpacing), y, 0f);
     }
 
     void UpdateRain(float dt)
