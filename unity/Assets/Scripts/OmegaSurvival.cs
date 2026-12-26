@@ -1220,7 +1220,21 @@ public class OmegaSurvival : MonoBehaviour
 
     Texture2D Atlas()
     {
-        if (hudAtlas == null) hudAtlas = Resources.Load<Texture2D>("HudWords/hud_atlas");
+        if (hudAtlas == null)
+        {
+            hudAtlas = Resources.Load<Texture2D>("HudWords/hud_atlas");
+            if (hudAtlas == null)
+            {
+                // a 2D project imports PNGs as Sprite; the texture is still there behind it
+                Sprite sp = Resources.Load<Sprite>("HudWords/hud_atlas");
+                if (sp != null) hudAtlas = sp.texture;
+            }
+            if (hudAtlas != null)
+            {
+                hudAtlas.filterMode = FilterMode.Point;      // scaled blit: never sample the next word
+                hudAtlas.wrapMode = TextureWrapMode.Clamp;
+            }
+        }
         return hudAtlas;
     }
 
