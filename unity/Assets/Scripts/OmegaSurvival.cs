@@ -1223,17 +1223,22 @@ public class OmegaSurvival : MonoBehaviour
         float hpW = stBig.CalcSize(new GUIContent(hpText)).x + 6f;
         float hpRight = bx - 10f;                          // ink right edge, tight against the bar
         LabelOutlined(stBig, new Rect(hpRight - hpW, by - 6, hpW, bh * 2.2f), hpText);
-        LabelOutlined(stRight, new Rect(Screen.width - 190 - m, Screen.height - bh * 1.35f, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms");
+        LabelOutlined(stRight, new Rect(Screen.width - 190 - m, Screen.height - bh * 2.05f, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms");
 
         // ---- quest and inventory, under the bar ----
         // One right edge for the whole HUD (main, 09:08): every row ends at Screen.width - m,
         // measured with CalcSize so the row sits exactly on that edge whatever its length.
-        // One line only, inside the top strip (main, 12:12): nothing may sit in the play area,
+        // One visual line inside the top strip (main, 12:12): nothing may sit in the play area,
         // because the hero jumps 2.44 cells and must never pass behind text.
+        // Build #24 proved the two strings must stay separate: each is already shaped and
+        // reversed by L, so joining them scrambles the Arabic. Mission right, counters left.
+        string questLine = QuestText();
         string counterLine = L.Counters(wood, stone, dirt);
-        string questLine = QuestText() + "  \u00b7  " + counterLine;
         float qw = stSmall.CalcSize(new GUIContent(questLine)).x + 8f;
-        LabelOutlined(stSmall, new Rect(Screen.width - m - qw, by + bh * 1.02f, qw, bh * 1.30f), questLine);
+        float cw = stSmall.CalcSize(new GUIContent(counterLine)).x + 8f;
+        float rowY = by + bh * 1.02f;
+        LabelOutlined(stSmall, new Rect(Screen.width - m - qw, rowY, qw, bh * 1.30f), questLine);
+        LabelOutlined(stSmall, new Rect(m, rowY, cw, bh * 1.30f), counterLine);
 
         // ---- pads ----
         DrawPad(pads[2].r, 2, "");
