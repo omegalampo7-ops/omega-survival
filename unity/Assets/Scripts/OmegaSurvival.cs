@@ -1736,6 +1736,13 @@ public class OmegaSurvival : MonoBehaviour
         EnsureStyles(bh, padS);
 
         DrawWeather();
+#if !OMEGA_NO_DAYNIGHT
+        if (DayNight.I != null)                       // one full-screen tint, under the HUD
+        {
+            Color tint = DayNight.I.Tint;
+            if (tint.a > 0.001f) DrawRect(new Rect(0f, 0f, Screen.width, Screen.height), tint);
+        }
+#endif
 
         // ---- health: RTL, so the line starts at the right edge ----
         // The bar hugs the right edge and the number sits tight against it on the left,
