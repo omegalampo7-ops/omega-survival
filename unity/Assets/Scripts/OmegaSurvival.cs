@@ -49,12 +49,14 @@ public class OmegaSurvival : MonoBehaviour
     int lastScreenH = -1;
 
     // ---------------- tile rendering pool ----------------
-    const int PoolMax = 480;
-    SpriteRenderer[] pool;
-    int usedPool;
-    SpriteRenderer[] wpool;
-    int usedWall;
-    int lastMinX = int.MinValue, lastMaxX, lastMinY, lastMaxY;
+    // the whole visible terrain is ONE texture: no seams between tiles, one draw call
+    const int ChunkW = 30, ChunkH = 20;
+    Texture2D chunkTex;
+    Color32[] chunkBuf;
+    Color32[] atlasBuf;
+    int atlasW;
+    SpriteRenderer chunkSr;
+    int chunkX = int.MinValue, chunkY = int.MinValue;
 
     // ---------------- mountains: two purple parallax layers (Aground sky) ----------------
     SpriteRenderer[][] mountains;
@@ -119,8 +121,7 @@ public class OmegaSurvival : MonoBehaviour
         BuildWorld();
         LoadSprites();
         BuildCamera();
-        BuildPool();
-        BuildWallPool();
+        BuildChunk();
         BuildMountains();
         BuildClouds();
         BuildRain();
@@ -225,6 +226,12 @@ public class OmegaSurvival : MonoBehaviour
 
     bool SolidAt(int x, int y) { return Solid(TileAt(x, y)); }
 
+    byte WallAt(int x, int y)
+    {
+        if (x < 0 || x >= WorldW || y < 0 || y >= WorldH) return Air;
+        return walls[y * WorldW + x];
+    }
+
     bool HasWall(int x, int y)
     {
         if (x < 0 || x >= WorldW) return true;
@@ -304,37 +311,23 @@ public class OmegaSurvival : MonoBehaviour
         cam.orthographicSize = halfH;
     }
 
-    void BuildPool()
+    void BuildChunk()
     {
-        pool = new SpriteRenderer[PoolMax];
-        var root = new GameObject("Tiles");
-        DontDestroyOnLoad(root);
-        for (int i = 0; i < PoolMax; i++)
-        {
-            var go = new GameObject("t");
-            go.transform.SetParent(root.transform, false);
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.enabled = false;
-            sr.sortingOrder = -10;
-            pool[i] = sr;
-        }
-    }
+        var atlas = Resources.Load<Texture2D>("Art/tiles");
+        if (atlas == null) { Debug.LogError("missing Art/tiles atlas"); return; }
+        atlasBuf = atlas.GetPixels32();
+        atlasW = atlas.width;
 
-    void BuildWallPool()
-    {
-        wpool = new SpriteRenderer[PoolMax];
-        var root = new GameObject("Walls");
-        DontDestroyOnLoad(root);
-        for (int i = 0; i < PoolMax; i++)
-        {
-            var go = new GameObject("w");
-            go.transform.SetParent(root.transform, false);
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.enabled = false;
-            sr.sortingOrder = -20;
-            sr.color = new Color(0f, 0f, 0f, 1f);
-            wpool[i] = sr;
-        }
+        chunkTex = new Texture2D(ChunkW * 16, ChunkH * 16, TextureFormat.RGBA32, false);
+        chunkTex.filterMode = FilterMode.Point;
+        chunkTex.wrapMode = TextureWrapMode.Clamp;
+        chunkBuf = new Color32[ChunkW * 16 * ChunkH * 16];
+
+        var go = new GameObject("Terrain");
+        DontDestroyOnLoad(go);
+        chunkSr = go.AddComponent<SpriteRenderer>();
+        chunkSr.sortingOrder = -10;
+        chunkSr.sprite = Sprite.Create(chunkTex, new Rect(0, 0, chunkTex.width, chunkTex.height), new Vector2(0f, 0f), Ppu, 0, SpriteMeshType.FullRect);
     }
 
     void BuildMountains()
@@ -452,7 +445,7 @@ public class OmegaSurvival : MonoBehaviour
         UpdateCamera(dt);
         UpdateMountains();
         UpdateClouds();
-        DrawTiles();
+        DrawTerrain();
         UpdateRain(dt);
 
         if (toastT > 0f) toastT -= dt;
@@ -464,7 +457,7 @@ public class OmegaSurvival : MonoBehaviour
         fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(0.0001f, dt), 0.05f);
         msSmooth = Mathf.Lerp(msSmooth, dt * 1000f, 0.05f);
         fpsTimer += dt;
-        if (fpsTimer > 5f) { fpsTimer = 0f; Debug.Log("FPS " + fpsSmooth.ToString("0.0") + "  tiles " + usedPool + "  walls " + usedWall + "  cell " + cx + "," + cy); }
+        if (fpsTimer > 5f) { fpsTimer = 0f; Debug.Log("FPS " + fpsSmooth.ToString("0.0") + "  ms " + msSmooth.ToString("0.0") + "  cell " + cx + "," + cy); }
     }
 
     void TickMove()
@@ -567,7 +560,7 @@ public class OmegaSurvival : MonoBehaviour
         dirt++; ShowToast("+1 dirt  (" + dirt + ")");
     }
 
-    void InvalidateTiles() { lastMinX = int.MinValue; }
+    void InvalidateTiles() { chunkX = int.MinValue; }
 
     // =========================================================
     //  INPUT: four directions, no jump
@@ -755,52 +748,67 @@ public class OmegaSurvival : MonoBehaviour
     }
 
     // =========================================================
-    //  TILE DRAWING (pooled, only when the visible range changes)
+    //  TERRAIN: one texture per camera position, one draw call
     // =========================================================
-    void DrawTiles()
+    void DrawTerrain()
     {
-        float halfH = cam.orthographicSize;
-        float halfW = halfH * cam.aspect;
-        float camX = cam.transform.position.x, camY = cam.transform.position.y;
+        if (chunkTex == null || atlasBuf == null) return;
 
-        int minX = Mathf.Max(0, Mathf.FloorToInt(camX - halfW) - 1);
-        int maxX = Mathf.Min(WorldW - 1, Mathf.CeilToInt(camX + halfW) + 1);
-        int minY = Mathf.Max(0, Mathf.FloorToInt(camY - halfH) - 1);
-        int maxY = Mathf.Min(WorldH - 1, Mathf.CeilToInt(camY + halfH) + 1);
+        int baseX = Mathf.FloorToInt(cam.transform.position.x) - ChunkW / 2;
+        int baseY = Mathf.FloorToInt(cam.transform.position.y) - ChunkH / 2;
+        if (baseX == chunkX && baseY == chunkY) return;
+        chunkX = baseX; chunkY = baseY;
 
-        if (minX == lastMinX && maxX == lastMaxX && minY == lastMinY && maxY == lastMaxY) return;
-        lastMinX = minX; lastMaxX = maxX; lastMinY = minY; lastMaxY = maxY;
+        int W = ChunkW * 16;
+        int H = ChunkH * 16;
 
-        int i = 0, w = 0;
-        for (int y = minY; y <= maxY && i < PoolMax; y++)
+        for (int ty = 0; ty < ChunkH; ty++)
         {
-            int rowBase = y * WorldW;
-            for (int x = minX; x <= maxX && i < PoolMax; x++)
+            int wy = baseY + ty;
+            for (int tx = 0; tx < ChunkW; tx++)
             {
-                byte t = tiles[rowBase + x];
+                int wx = baseX + tx;
+                byte t = TileAt(wx, wy);
+                bool wall = false;
                 if (t == Air)
                 {
-                    // dug out: the wall behind you stays, dark, so a tunnel is never sky
-                    byte wt = walls[rowBase + x];
-                    if (wt != Air && w < PoolMax)
+                    byte wt = WallAt(wx, wy);
+                    if (wt != Air) { t = wt; wall = true; }
+                }
+
+                int dstX = tx * 16;
+                int dstY = ty * 16;
+
+                if (t == Air)
+                {
+                    for (int py = 0; py < 16; py++)
                     {
-                        var ws = wpool[w++];
-                        ws.enabled = true;
-                        ws.sprite = tileSprites[wt];
-                        ws.transform.position = new Vector3(x + 0.5f, y + 0.5f, 0f);
+                        int row = (dstY + py) * W + dstX;
+                        for (int px = 0; px < 16; px++) chunkBuf[row + px] = new Color32(0, 0, 0, 0);
                     }
                     continue;
                 }
-                var sr = pool[i++];
-                sr.enabled = true;
-                sr.sprite = tileSprites[t];
-                sr.transform.position = new Vector3(x + 0.5f, y + 0.5f, 0f);
+
+                int srcCol = (t - 1) * 16;
+                for (int py = 0; py < 16; py++)
+                {
+                    int srcRow = py * atlasW + srcCol;
+                    int dstRow = (dstY + py) * W + dstX;
+                    if (wall)
+                    {
+                        for (int px = 0; px < 16; px++) chunkBuf[dstRow + px] = new Color32(0, 0, 0, 255);
+                    }
+                    else
+                    {
+                        for (int px = 0; px < 16; px++) chunkBuf[dstRow + px] = atlasBuf[srcRow + px];
+                    }
+                }
             }
         }
-        usedPool = i;
-        for (; i < PoolMax; i++) if (pool[i].enabled) pool[i].enabled = false;
-        usedWall = w;
-        for (; w < PoolMax; w++) if (wpool[w].enabled) wpool[w].enabled = false;
+
+        chunkTex.SetPixels32(chunkBuf);
+        chunkTex.Apply(false);
+        chunkSr.transform.position = new Vector3(baseX, baseY, 0f);
     }
 
     // =========================================================
@@ -978,6 +986,7 @@ public class OmegaPreBuild : UnityEditor.Build.IPreprocessBuildWithReport
             ti.npotScale = TextureImporterNPOTScale.None;
             ti.spritePixelsPerUnit = 16f;
             ti.maxTextureSize = 2048;
+            ti.isReadable = true;
             ti.SaveAndReimport();
             n++;
             Debug.Log("OmegaPreBuild: reimported " + path + " as Point/Uncompressed/PPU16");
@@ -1002,6 +1011,7 @@ public class OmegaTextureImport : AssetPostprocessor
         ti.npotScale = TextureImporterNPOTScale.None;
         ti.spritePixelsPerUnit = 16f;
         ti.maxTextureSize = 2048;
+        ti.isReadable = true;
         Debug.Log("OmegaTextureImport: " + assetPath + " -> Point/Uncompressed/PPU16");
     }
 }
