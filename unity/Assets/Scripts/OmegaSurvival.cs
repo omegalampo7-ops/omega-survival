@@ -579,6 +579,15 @@ public class OmegaSurvival : MonoBehaviour
 
         byte t = TileAt(digX, digY);
         tiles[digY * WorldW + digX] = Air;
+        if (t == Trunk)
+        {
+            // the rest of the tree comes down with it, so nothing is left floating
+            for (int yy = digY + 1; yy < WorldH && TileAt(digX, yy) == Trunk; yy++)
+            {
+                tiles[yy * WorldW + digX] = Air;
+                wood++;
+            }
+        }
         InvalidateTiles();
         Collect(t);
 
