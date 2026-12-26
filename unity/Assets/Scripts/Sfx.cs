@@ -159,9 +159,19 @@ public class Sfx : MonoBehaviour
 
     static AudioClip Build(string name, float[] data)
     {
-        var c = AudioClip.Create(name, data.Length, 1, SampleRate, false);
-        c.SetData(data, 0);
-        return c;
+        // Audio is the one thing that may simply not work on WebGL. If it throws, the game still runs.
+        try
+        {
+            var c = AudioClip.Create(name, data.Length, 1, SampleRate, false);
+            if (c == null) { Debug.LogWarning("sfx: AudioClip.Create returned null for " + name); return null; }
+            c.SetData(data, 0);
+            return c;
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning("sfx: could not build " + name + " - " + ex.GetType().Name + ": " + ex.Message);
+            return null;
+        }
     }
 
     // ------------------------------------------------------------------

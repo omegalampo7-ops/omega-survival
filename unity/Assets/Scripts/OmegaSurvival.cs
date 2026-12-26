@@ -56,17 +56,8 @@ public class OmegaSurvival : MonoBehaviour
     // the TOP row: y = 2*16 = 32. One ppu for the whole sheet: 16 px = one cell exactly.
     const float HeroPpu = Ppu;
     const float HeroCell = 16f;
-    static readonly Rect[] HeroRects =
-    {
-        new Rect(  0f, 32f, HeroCell, HeroCell),   // stand
-        new Rect( 16f, 32f, HeroCell, HeroCell),   // walk 1
-        new Rect( 32f, 32f, HeroCell, HeroCell),   // walk 2
-        new Rect( 48f, 32f, HeroCell, HeroCell),   // dig
-        new Rect( 64f, 32f, HeroCell, HeroCell),   // chop
-        new Rect( 80f, 32f, HeroCell, HeroCell),   // climb
-        new Rect( 96f, 32f, HeroCell, HeroCell)    // run
-    };
-
+    const int HeroCellPx = 16;        // pixels per cell in the sheet: one cell = one tile
+    const int HeroPoseCount = 7;      // stand, walk1, walk2, dig, chop, climb, run (row 0 of the sheet)
     int cx, cy;               // the cell the feet are in
     int spawnX;               // the column the run starts on, used by respawn
     int fx, fy;               // the cell he came from
@@ -365,10 +356,23 @@ public class OmegaSurvival : MonoBehaviour
         heroTex.filterMode = FilterMode.Point;          // no smoothing: the pixels must stay hard
         heroTex.wrapMode = TextureWrapMode.Clamp;
         heroTex.anisoLevel = 0;
-        hero = new Sprite[HeroRects.Length];
-        for (int i = 0; i < HeroRects.Length; i++)
-            hero[i] = Sprite.Create(heroTex, HeroRects[i], new Vector2(0.5f, 0f), HeroPpu, 0, SpriteMeshType.FullRect);
-        Debug.Log("hero poses: " + hero.Length + " from " + heroTex.width + "x" + heroTex.height + " at ppu " + HeroPpu);
+        // The rects are DERIVED from the texture, never hard-coded: if the import changes the sheet
+        // size, the log says so instead of the hero silently drawing cropped or not at all.
+        if (heroTex.width % HeroCellPx != 0 || heroTex.height < HeroCellPx * 3)
+        {
+            Debug.LogError("hero sheet is " + heroTex.width + "x" + heroTex.height +
+                           " - need width % " + HeroCellPx + " == 0 and at least 3 rows of " + HeroCellPx);
+            return;
+        }
+        int heroTopRowY = heroTex.height - HeroCellPx;   // Unity rects are bottom-origin: row 0 is the TOP row
+        hero = new Sprite[HeroPoseCount];
+        for (int i = 0; i < HeroPoseCount; i++)
+        {
+            var hr = new Rect(i * HeroCellPx, heroTopRowY, HeroCellPx, HeroCellPx);
+            hero[i] = Sprite.Create(heroTex, hr, new Vector2(0.5f, 0f), HeroPpu, 0, SpriteMeshType.FullRect);
+        }
+        Debug.Log("hero poses: " + hero.Length + " from " + heroTex.width + "x" + heroTex.height +
+                  " cells of " + HeroCellPx + " at ppu " + HeroPpu);
     }
 
     // =========================================================
@@ -1129,6 +1133,8 @@ public class OmegaSurvival : MonoBehaviour
 
     static Pad NewPad(int dir, Rect r) { Pad p; p.r = r; p.dir = dir; return p; }
 
+    static bool loggedInputMode;   // one log line, not one per frame
+
     void ReadInput()
     {
         LayoutPads();
@@ -1138,6 +1144,16 @@ public class OmegaSurvival : MonoBehaviour
         // The legacy Input class only exists when Active Input Handling includes the old manager.
         // Unity defines ENABLE_LEGACY_INPUT_MANAGER in that case, so this compiles and runs either
         // way instead of throwing InvalidOperationException on the first frame (see API-REVIEW.md).
+        // Said once, out loud, so the first build log tells us which state we are in.
+        if (!loggedInputMode)
+        {
+            loggedInputMode = true;
+#if ENABLE_LEGACY_INPUT_MANAGER
+            Debug.Log("legacy input ON - keyboard works");
+#else
+            Debug.Log("legacy input OFF - pads only, no keyboard");
+#endif
+        }
 #if ENABLE_LEGACY_INPUT_MANAGER
         if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) dir = 2;
         if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) dir = 3;
