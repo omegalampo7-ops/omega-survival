@@ -126,7 +126,9 @@ public class OmegaSurvival : MonoBehaviour
     // ---------------- resources and the quest chain ----------------
     int wood, stone, dirt;
     bool hasPickaxe;
-    string toast = "";
+    enum ToastKind { None, GotWood, GotStone, GotDirt, GotTable, EightWood, Deep40, Need8Wood, Crafted, NoRoom, Placed, NeedPick, PickMade, Nothing }
+    ToastKind toastKind = ToastKind.None;
+    int toastA, toastB;
     float toastT;
     enum Stage { GatherWood, CraftTable, PlaceTable, DigDeep, CraftPickaxe, Done }
     Stage stage = Stage.GatherWood;
@@ -540,8 +542,8 @@ public class OmegaSurvival : MonoBehaviour
         if (toastT > 0f) toastT -= dt;
 
         depth = SurfaceAt(cx) - cy;   // depth is measured from the ground you are standing on, not a global row
-        if (stage == Stage.GatherWood && wood >= 8) { stage = Stage.CraftTable; ShowToast(L.EightWood()); }
-        if (stage == Stage.DigDeep && depth >= 40) { stage = Stage.CraftPickaxe; ShowToast(L.Deep40()); }
+        if (stage == Stage.GatherWood && wood >= 8) { stage = Stage.CraftTable; ShowToast(ToastKind.EightWood); }
+        if (stage == Stage.DigDeep && depth >= 40) { stage = Stage.CraftPickaxe; ShowToast(ToastKind.Deep40); }
 
         fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(0.0001f, dt), 0.05f);
         msSmooth = Mathf.Lerp(msSmooth, dt * 1000f, 0.05f);
@@ -758,10 +760,10 @@ public class OmegaSurvival : MonoBehaviour
 
     void Collect(byte t)
     {
-        if (t == Trunk) { wood++; ShowToast(L.GotWood(wood)); return; }
-        if (t == Stone || t == DeepStone) { stone++; ShowToast(L.GotStone(stone)); return; }
-        if (t == Table) { wood += 4; ShowToast(L.GotTable()); return; }
-        dirt++; ShowToast(L.GotDirt(dirt));
+        if (t == Trunk) { wood++; ShowToast(ToastKind.GotWood, wood); return; }
+        if (t == Stone || t == DeepStone) { stone++; ShowToast(ToastKind.GotStone, stone); return; }
+        if (t == Table) { wood += 4; ShowToast(ToastKind.GotTable); return; }
+        dirt++; ShowToast(ToastKind.GotDirt, dirt);
     }
 
     void InvalidateTiles() { chunkX = int.MinValue; }
@@ -844,36 +846,36 @@ public class OmegaSurvival : MonoBehaviour
     {
         if (stage == Stage.CraftTable)
         {
-            if (wood < 8) { ShowToast(L.Need8Wood(wood)); return; }
+            if (wood < 8) { ShowToast(ToastKind.Need8Wood, wood); return; }
             wood -= 8;
             stage = Stage.PlaceTable;
-            ShowToast(L.Crafted());
+            ShowToast(ToastKind.Crafted);
             return;
         }
         if (stage == Stage.PlaceTable)
         {
             int d = facingRight ? 1 : -1;
             int tx = cx + d, ty = cy;
-            if (TileAt(tx, ty) != Air) { ShowToast(L.NoRoom()); return; }
+            if (TileAt(tx, ty) != Air) { ShowToast(ToastKind.NoRoom); return; }
             tiles[ty * WorldW + tx] = Table;
             stage = Stage.DigDeep;
             InvalidateTiles();
-            ShowToast(L.Placed());
+            ShowToast(ToastKind.Placed);
             return;
         }
         if (stage == Stage.CraftPickaxe)
         {
-            if (wood < 5 || stone < 3) { ShowToast(L.NeedPick(wood, stone)); return; }
+            if (wood < 5 || stone < 3) { ShowToast(ToastKind.NeedPick, wood, stone); return; }
             wood -= 5; stone -= 3;
             hasPickaxe = true;
             stage = Stage.Done;
-            ShowToast(L.PickMade());
+            ShowToast(ToastKind.PickMade);
             return;
         }
-        ShowToast(L.Nothing());
+        ShowToast(ToastKind.Nothing);
     }
 
-    void ShowToast(string m) { toast = m; toastT = 1.8f; }
+    void ShowToast(ToastKind k, int a = 0, int b = 0) { toastKind = k; toastA = a; toastB = b; toastT = 1.8f; }
 
     // =========================================================
     //  VISUALS
@@ -1299,6 +1301,57 @@ public class OmegaSurvival : MonoBehaviour
         }
     }
 
+    // toasts are sprite words too (main, 14:34): same atlas, same right-to-left order
+    void ToastWords(ref float x, float y, float h)
+    {
+        switch (toastKind)
+        {
+            case ToastKind.GotWood:
+                DrawNum("+1", ref x, y, h); DrawWord("wood", ref x, y, h); DrawWord("dash", ref x, y, h);
+                DrawWord("got", ref x, y, h); DrawNum(toastA.ToString(), ref x, y, h); break;
+            case ToastKind.GotStone:
+                DrawNum("+1", ref x, y, h); DrawWord("stone", ref x, y, h); DrawWord("dash", ref x, y, h);
+                DrawWord("got", ref x, y, h); DrawNum(toastA.ToString(), ref x, y, h); break;
+            case ToastKind.GotDirt:
+                DrawNum("+1", ref x, y, h); DrawWord("dirt", ref x, y, h); DrawWord("dash", ref x, y, h);
+                DrawWord("got", ref x, y, h); DrawNum(toastA.ToString(), ref x, y, h); break;
+            case ToastKind.GotTable:
+                DrawWord("picked", ref x, y, h); DrawWord("table", ref x, y, h); break;
+            case ToastKind.EightWood:
+                DrawNum("8", ref x, y, h); DrawWord("wood", ref x, y, h); DrawWord("dash", ref x, y, h);
+                DrawWord("craft", ref x, y, h); DrawWord("table", ref x, y, h); break;
+            case ToastKind.Deep40:
+                DrawWord("reached", ref x, y, h); DrawWord("to", ref x, y, h); DrawNum("40", ref x, y, h);
+                DrawWord("meter", ref x, y, h); DrawWord("dash", ref x, y, h);
+                DrawWord("craft", ref x, y, h); DrawWord("pick", ref x, y, h); break;
+            case ToastKind.Need8Wood:
+                DrawWord("need", ref x, y, h); DrawNum("8", ref x, y, h); DrawWord("wood", ref x, y, h);
+                DrawWord("dash", ref x, y, h); DrawWord("got", ref x, y, h);
+                DrawNum(toastA + "/8", ref x, y, h); break;
+            case ToastKind.Crafted:
+                DrawWord("table", ref x, y, h); DrawWord("gazha", ref x, y, h); DrawWord("dash", ref x, y, h);
+                DrawWord("put_now", ref x, y, h); break;
+            case ToastKind.NoRoom:
+                DrawWord("no_room", ref x, y, h); break;
+            case ToastKind.Placed:
+                DrawWord("done_verb", ref x, y, h); DrawWord("put_verb", ref x, y, h); DrawWord("table", ref x, y, h);
+                DrawWord("dig", ref x, y, h); DrawWord("until", ref x, y, h); DrawNum("40", ref x, y, h);
+                DrawWord("meter", ref x, y, h); break;
+            case ToastKind.NeedPick:
+                DrawWord("need", ref x, y, h); DrawNum("5", ref x, y, h); DrawWord("wood", ref x, y, h);
+                DrawWord("and", ref x, y, h); DrawNum("3", ref x, y, h); DrawWord("stone", ref x, y, h);
+                DrawWord("dash", ref x, y, h); DrawWord("got", ref x, y, h);
+                DrawNum(toastA.ToString(), ref x, y, h); DrawWord("and", ref x, y, h);
+                DrawNum(toastB.ToString(), ref x, y, h); break;
+            case ToastKind.PickMade:
+                DrawWord("pick", ref x, y, h); DrawWord("gazha", ref x, y, h); DrawWord("dash", ref x, y, h);
+                DrawWord("but", ref x, y, h); DrawWord("breaks", ref x, y, h); DrawWord("fast", ref x, y, h); break;
+            case ToastKind.Nothing:
+                DrawWord("no", ref x, y, h); DrawWord("there_is", ref x, y, h); DrawWord("thing", ref x, y, h);
+                DrawWord("to_use_it", ref x, y, h); DrawWord("now", ref x, y, h); break;
+        }
+    }
+
     void OnGUI()
     {
         if (Event.current.type != EventType.Repaint) return;
@@ -1373,15 +1426,15 @@ public class OmegaSurvival : MonoBehaviour
         }
 
         // ---- toast ----
-        if (toastT > 0f && toast.Length > 0)
+        if (toastT > 0f && toastKind != ToastKind.None)
         {
-            float tw = Mathf.Min(Screen.width * 0.62f, 470f);
-            float th = bh * 1.15f;
-            // the toast sits just above the pad row: it must never cover the hero
+            float tw = Mathf.Min(Screen.width * 0.74f, 580f);
+            float th = bh * 1.95f;
             var tr = new Rect((Screen.width - tw) * 0.5f, Screen.height - padS - m - th - 8f, tw, th);
-            DrawRect(new Rect(tr.x - 1, tr.y - 1, tr.width + 2, tr.height + 2), new Color(0.86f, 0.88f, 0.92f, 0.85f));  // light edge
-            DrawRect(tr, new Color(0.02f, 0.02f, 0.03f, 0.86f));                                                        // near-black plate
-            LabelOutlined(stToast, tr, toast);
+            DrawRect(new Rect(tr.x - 1, tr.y - 1, tr.width + 2, tr.height + 2), new Color(0.86f, 0.88f, 0.92f, 0.85f));
+            DrawRect(tr, new Color(0.02f, 0.02f, 0.03f, 0.86f));
+            float tx = tr.x + tr.width - 12f;
+            ToastWords(ref tx, tr.y + th * 0.13f, th * 0.74f);
         }
     }
 
