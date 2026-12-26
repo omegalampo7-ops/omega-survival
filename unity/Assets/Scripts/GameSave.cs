@@ -1,3 +1,7 @@
+
+// Whole file is behind a define: add OMEGA_NO_SAVE to the scripting define symbols to drop it
+// from a build without touching any other file.
+#if !OMEGA_NO_SAVE
 using System.IO;
 using UnityEngine;
 
@@ -144,3 +148,4 @@ public static class GameSave
         return true;
     }
 }
+#endif

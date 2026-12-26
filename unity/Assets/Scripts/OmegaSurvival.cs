@@ -125,12 +125,18 @@ public class OmegaSurvival : MonoBehaviour
     bool actPressed;
 
     // ---------------- resources and the quest chain ----------------
-    // the real store is Inventory.cs; these four keep every existing line of quest code working
+    // the real store is Inventory.cs; these four keep every existing line of quest code working.
+    // With OMEGA_NO_INVENTORY they fall back to plain fields, so the game still builds and plays.
+#if OMEGA_NO_INVENTORY
+    int wood, stone, dirt;
+    bool hasPickaxe;
+#else
     readonly Inventory inv = new Inventory();
     int wood     { get { return inv.Get(Inventory.Item.Wood); }     set { inv.Set(Inventory.Item.Wood, value); } }
     int stone    { get { return inv.Get(Inventory.Item.Stone); }    set { inv.Set(Inventory.Item.Stone, value); } }
     int dirt     { get { return inv.Get(Inventory.Item.Dirt); }     set { inv.Set(Inventory.Item.Dirt, value); } }
     bool hasPickaxe { get { return inv.Get(Inventory.Item.Pickaxe) > 0; } set { inv.Set(Inventory.Item.Pickaxe, value ? 1 : 0); } }
+#endif
     enum ToastKind { None, GotWood, GotStone, GotDirt, GotTable, EightWood, Deep40, Need8Wood, Crafted, NoRoom, Placed, NeedPick, PickMade, Nothing }
     ToastKind toastKind = ToastKind.None;
     int toastA, toastB;
@@ -169,9 +175,15 @@ public class OmegaSurvival : MonoBehaviour
         // BuildClouds();  // the cloud strip reads as flat grey blobs: off until it is redrawn
         BuildRain();
         SpawnPlayer();
+#if OMEGA_NO_SAVE
+        bool loaded = false;
+#else
         bool loaded = TryLoad();   // a saved run wins over the fresh spawn
+#endif
         if (loaded) spawnX = cx;   // enemies must appear where the player actually is
+#if !OMEGA_NO_ENEMIES
         SpawnEnemies();
+#endif
         white = Texture2D.whiteTexture;
         Debug.Log("OMEGA SURVIVAL aground-move: world " + WorldW + "x" + WorldH + " spawn " + cx + "," + cy);
     }
@@ -352,6 +364,11 @@ public class OmegaSurvival : MonoBehaviour
     // =========================================================
     //  SAVE / LOAD - the ONE place GameSave.cs is wired into the game
     // =========================================================
+#if OMEGA_NO_SAVE
+    public void SaveRun() { }
+    public void DeleteSave() { }
+    bool TryLoad() { return false; }
+#else
     public void SaveRun()
     {
         GameSave.Save(tiles, walls, WorldW, WorldH, cx, cy, px, py, (int)stage, depth, inv);
@@ -376,6 +393,7 @@ public class OmegaSurvival : MonoBehaviour
         Debug.Log("save loaded: cell " + cx + "," + cy + " stage " + stage);
         return true;
     }
+#endif
 
     void OnApplicationQuit() { SaveRun(); }
     void OnApplicationPause(bool paused) { if (paused) SaveRun(); }
@@ -405,6 +423,7 @@ public class OmegaSurvival : MonoBehaviour
 
     public static OmegaSurvival I;
 
+#if !OMEGA_NO_ENEMIES
     readonly List<Enemy> enemies = new List<Enemy>();
     const float PlayerHitRange = 1.7f;   // cells, how far a swing reaches
     const float PlayerHitDamage = 12f;
@@ -424,6 +443,9 @@ public class OmegaSurvival : MonoBehaviour
         }
         return null;
     }
+#else
+    object EnemyInFront() { return null; }   // enemies disabled: nothing is ever in front
+#endif
 
     public Vector2 PlayerFeet() { return new Vector2(px, py); }
     public bool SolidCellAt(int x, int y) { return SolidAt(x, y); }
@@ -445,6 +467,9 @@ public class OmegaSurvival : MonoBehaviour
     // runs once per death, never per frame
     string NearestEnemyName()
     {
+#if OMEGA_NO_ENEMIES
+        return "";
+#else
         Enemy best = null;
         float bd = float.MaxValue;
         Vector2 me = new Vector2(px, py);
@@ -456,11 +481,15 @@ public class OmegaSurvival : MonoBehaviour
             if (d < bd) { bd = d; best = e; }
         }
         return best == null ? "" : best.kind.ToString();
+#endif
     }
 
     // =========================================================
-    //  INVENTORY STRIP - 6 slots, bottom centre, between the pads and the action button
+    //  INVENTORY STRIP - in the gap between the d-pad and the action pad
     // =========================================================
+#if OMEGA_NO_INVENTORY
+    void DrawInventory() { }
+#else
     static byte IconTile(Inventory.Item it)
     {
         switch (it)
@@ -495,15 +524,39 @@ public class OmegaSurvival : MonoBehaviour
 
     void DrawInventory()
     {
-        float cell = Mathf.Max(26f, Screen.height * 0.075f);
-        float gap = cell * 0.12f;
-        float total = cell * Inventory.SlotCount + gap * (Inventory.SlotCount - 1);
-        float x0 = Screen.width * 0.5f - total * 0.5f;
-        float y0 = Screen.height - cell - Mathf.Max(10f, Screen.height * 0.03f);
+        // Measured from the real pad rects, never from a guess: the strip lives in the gap
+        // between the d-pad and the action pad, with a 4 px margin on each side.
+        if (pads == null || pads.Length < 5) return;
+        if (pads[3].r.width <= 0f || pads[4].r.width <= 0f) return;   // pads not laid out yet
+
+        float left = pads[3].r.xMax + 4f;
+        float right = pads[4].r.x - 4f;
+        float avail = right - left;
+        if (avail < 40f) return;                                     // no room: draw nothing rather than cover a button
+
+        float gap = 4f;
+        int cols = Inventory.SlotCount;
+        int rows = 1;
+        float cell = (avail - gap * (cols - 1)) / cols;
+        if (cell > 40f) cell = 40f;
+        if (cell < 30f)                                              // too tight for one row: 3 + 3
+        {
+            cols = 3;
+            rows = 2;
+            cell = (avail - gap * (cols - 1)) / cols;
+            if (cell > 34f) cell = 34f;
+            if (cell < 18f) return;
+        }
+
+        float totalH = cell * rows + gap * (rows - 1);
+        float y0 = pads[4].r.yMax - totalH;                          // bottom aligned with the action pad
+        if (y0 < 0f) y0 = 0f;
 
         for (int i = 0; i < Inventory.SlotCount; i++)
         {
-            var r = new Rect(x0 + i * (cell + gap), y0, cell, cell);
+            int c = i % cols;
+            int rrow = i / cols;
+            var r = new Rect(left + c * (cell + gap), y0 + rrow * (cell + gap), cell, cell);
             DrawRect(new Rect(r.x - 1f, r.y - 1f, r.width + 2f, r.height + 2f), new Color(0.86f, 0.88f, 0.92f, 0.80f));
             DrawRect(r, new Color(0.02f, 0.02f, 0.03f, 0.78f));
 
@@ -520,6 +573,7 @@ public class OmegaSurvival : MonoBehaviour
             DrawNum(n.ToString(), ref x, r.y + r.height - h - 1f, h);
         }
     }
+#endif
 
     void DrawDeathCard()
     {
@@ -587,10 +641,12 @@ public class OmegaSurvival : MonoBehaviour
         Debug.Log("enemies spawned: " + EnemyCount);
     }
 
+#if !OMEGA_NO_ENEMIES
     void OnEnemyDied(Enemy e)
     {
         enemies.Remove(e);
     }
+#endif
 
     void BuildCamera()
     {
@@ -1119,6 +1175,7 @@ public class OmegaSurvival : MonoBehaviour
 
     void DoAct()
     {
+#if !OMEGA_NO_ENEMIES
         var foe = EnemyInFront();
         if (foe != null)
         {
@@ -1126,6 +1183,7 @@ public class OmegaSurvival : MonoBehaviour
             swingT = SwingTime;              // UpdateSprite holds the chop pose while this runs
             return;
         }
+#endif
         if (stage == Stage.CraftTable)
         {
             if (wood < 8) { ShowToast(ToastKind.Need8Wood, wood); return; }

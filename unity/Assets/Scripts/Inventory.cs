@@ -2,6 +2,9 @@
 // What the player carries. Pure data: no UnityEngine types, no drawing, no input, no Update.
 // OmegaSurvival keeps its own getters/setters pointing here, so every existing line of quest
 // code (wood++, wood -= 8, hasPickaxe ? ...) keeps working untouched.
+// Whole file is behind a define: add OMEGA_NO_INVENTORY to the scripting define symbols to drop it
+// from a build without touching any other file.
+#if !OMEGA_NO_INVENTORY
 public class Inventory
 {
     public enum Item { Wood = 0, Stone = 1, Dirt = 2, Table = 3, Pickaxe = 4, Meat = 5, Count = 6 }
@@ -83,3 +86,4 @@ public class Inventory
         return "?";
     }
 }
+#endif

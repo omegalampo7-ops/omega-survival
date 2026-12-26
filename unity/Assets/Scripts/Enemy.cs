@@ -1,3 +1,7 @@
+
+// Whole file is behind a define: add OMEGA_NO_ENEMIES to the scripting define symbols to drop it
+// from a build without touching any other file.
+#if !OMEGA_NO_ENEMIES
 using UnityEngine;
 
 // OMEGA SURVIVAL - Enemy
@@ -212,3 +216,4 @@ public class Enemy : MonoBehaviour
         Destroy(gameObject);
     }
 }
+#endif
