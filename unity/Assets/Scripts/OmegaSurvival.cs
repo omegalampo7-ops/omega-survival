@@ -962,6 +962,34 @@ public class OmegaSurvival : MonoBehaviour
     // =========================================================
     //  HUD
     // =========================================================
+    // Arabic in a smooth serif face next to pixel blocks read as a different game, so the
+    // dynamic atlas is sampled with Point filtering and built without anti-aliasing.
+    static Font arFont;
+    static void PointFilterFont(Font f)
+    {
+        if (f == null || f.material == null) return;
+        var t = f.material.mainTexture;
+        if (t != null) t.filterMode = FilterMode.Point;
+    }
+    static void OnFontRebuilt(Font f)
+    {
+        if (f == arFont) PointFilterFont(f);
+    }
+
+    // White HUD text disappears into the sky, so every HUD string gets a 1 px black outline.
+    static void LabelOutlined(GUIStyle st, Rect r, string s)
+    {
+        if (st == null) return;
+        var keep = st.normal.textColor;
+        st.normal.textColor = new Color(0f, 0f, 0f, 0.92f);
+        GUI.Label(new Rect(r.x - 1, r.y, r.width, r.height), s, st);
+        GUI.Label(new Rect(r.x + 1, r.y, r.width, r.height), s, st);
+        GUI.Label(new Rect(r.x, r.y - 1, r.width, r.height), s, st);
+        GUI.Label(new Rect(r.x, r.y + 1, r.width, r.height), s, st);
+        st.normal.textColor = keep;
+        GUI.Label(r, s, st);
+    }
+
     void EnsureStyles(float bh, float padH)
     {
         if (styleH == Screen.height && stBig != null) return;
@@ -972,6 +1000,13 @@ public class OmegaSurvival : MonoBehaviour
         {
             uiFont = Resources.Load<Font>("Fonts/Amiri-Bold");
             if (uiFont == null) { Debug.LogError("missing Fonts/Amiri-Bold - Arabic HUD turned off"); Ar.On = false; }
+        }
+        if (uiFont != null)
+        {
+            arFont = uiFont;
+            PointFilterFont(uiFont);
+            Font.textureRebuilt -= OnFontRebuilt;
+            Font.textureRebuilt += OnFontRebuilt;      // the dynamic atlas is rebuilt as new glyphs appear
         }
         float k = Ar.On ? 1.18f : 1f;      // Arabic needs a little more room for its marks
 
@@ -1035,13 +1070,13 @@ public class OmegaSurvival : MonoBehaviour
         DrawRect(new Rect(bx, by, bw, bh), new Color(0.20f, 0.09f, 0.10f, 0.95f));
         DrawRect(new Rect(bx, by, bw * Mathf.Clamp01(health / MaxHealth), bh), new Color(0.86f, 0.24f, 0.22f, 1f));
 
-        GUI.Label(new Rect(bx + bw + 6, by - 3, 140, bh + 6), L.HP(Mathf.CeilToInt(health)), stBig);
-        GUI.Label(new Rect(Screen.width - 190 - m, m, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms", stRight);
+        LabelOutlined(stBig, new Rect(bx + bw + 6, by - 3, 140, bh + 6), L.HP(Mathf.CeilToInt(health)));
+        LabelOutlined(stRight, new Rect(Screen.width - 190 - m, m, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms");
 
         // ---- quest and inventory, under the bar ----
-        GUI.Label(new Rect(bx, by + bh + 5, Screen.width - 2 * m, bh * 1.3f), QuestText(), stSmall);
-        GUI.Label(new Rect(bx, by + bh + 5 + bh * 1.15f, Screen.width - 2 * m, bh * 1.3f),
-                  L.Counters(wood, stone, dirt, Mathf.Max(0, depth)), stSmall);
+        LabelOutlined(stSmall, new Rect(bx, by + bh + 5, Screen.width - 2 * m, bh * 1.3f), QuestText());
+        LabelOutlined(stSmall, new Rect(bx, by + bh + 5 + bh * 1.15f, Screen.width - 2 * m, bh * 1.3f),
+                      L.Counters(wood, stone, dirt, Mathf.Max(0, depth)));
 
         // ---- pads ----
         DrawPad(pads[2].r, 2, "");
@@ -1068,7 +1103,7 @@ public class OmegaSurvival : MonoBehaviour
             // the toast sits just above the pad row: it must never cover the hero
             var tr = new Rect((Screen.width - tw) * 0.5f, Screen.height - padS - m - th - 8f, tw, th);
             DrawRect(tr, new Color(0f, 0f, 0f, 0.55f));
-            GUI.Label(tr, toast, stToast);
+            LabelOutlined(stToast, tr, toast);
         }
     }
 
@@ -1193,6 +1228,7 @@ public class OmegaTextureImport : AssetPostprocessor
         if (fi == null) return;
         fi.fontTextureCase = FontTextureCase.Dynamic;   // any glyph the HUD asks for is rendered on demand
         fi.includeFontData = true;                      // embed the TTF so WebGL and Android have it
+        fi.fontRenderingMode = FontRenderingMode.HintedRaster;  // no anti-aliasing: the atlas stays hard pixels
         fi.fontSize = 32;
         Debug.Log("OmegaFontImport: " + assetPath + " -> dynamic, embedded");
     }

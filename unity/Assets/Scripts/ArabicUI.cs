@@ -215,12 +215,12 @@ public static class Ar
 // =========================================================
 public static class L
 {
-    public static string HP(int hp) { return Ar.On ? Ar.Fix("صحة " + hp) : "HP " + hp; }
+    public static string HP(int hp) { return Ar.On ? Ar.Fix("الصحة " + hp) : "HP " + hp; }
 
     public static string Counters(int wood, int stone, int dirt, int depth)
     {
         if (!Ar.On) return "wood " + wood + "   stone " + stone + "   dirt " + dirt + "   depth " + depth + " m";
-        return Ar.Fix("خشب " + wood + "   حجر " + stone + "   طين " + dirt + "   عمق " + depth + " م");
+        return Ar.Fix("خشب " + wood + "   حجر " + stone + "   طين " + dirt + "   العمق " + depth + " م");
     }
 
     public static string QuestChop(int wood)
@@ -229,41 +229,41 @@ public static class L
     }
     public static string QuestCraftTable()
     {
-        return Ar.On ? Ar.Fix("المهمة: اصنع الترابيزة - 8 خشب جاهزين") : "quest: craft the table (8 wood ready)";
+        return Ar.On ? Ar.Fix("المهمة: اصنع الطاولة - 8 خشب جاهز") : "quest: craft the table (8 wood ready)";
     }
     public static string QuestPlaceTable()
     {
-        return Ar.On ? Ar.Fix("المهمة: حط الترابيزة فى العالم") : "quest: PLACE the table in the world";
+        return Ar.On ? Ar.Fix("المهمة: ضع الطاولة على الأرض") : "quest: PLACE the table in the world";
     }
     public static string QuestDig(int depth)
     {
-        return Ar.On ? Ar.Fix("المهمة: احفر لـ 40 م - العمق " + depth + " م") : "quest: dig to 40 m (depth " + depth + " m)";
+        return Ar.On ? Ar.Fix("المهمة: احفر حتى 40 م - العمق " + depth + " م") : "quest: dig to 40 m (depth " + depth + " m)";
     }
     public static string QuestPickaxe()
     {
-        return Ar.On ? Ar.Fix("المهمة: اصنع الفأس الحجرى - 5 خشب و 3 حجر") : "quest: craft the stone pickaxe (5 wood + 3 stone)";
+        return Ar.On ? Ar.Fix("المهمة: اصنع الفأس الحجرية - 5 خشب و 3 حجر") : "quest: craft the stone pickaxe (5 wood + 3 stone)";
     }
     public static string QuestDone()
     {
-        return Ar.On ? Ar.Fix("المهمة خلصت - كمّل حفر") : "quest complete - keep digging";
+        return Ar.On ? Ar.Fix("اكتملت المهمة - واصل الحفر") : "quest complete - keep digging";
     }
 
-    public static string GotWood(int n)  { return Ar.On ? Ar.Fix("+1 خشب - عندك " + n)  : "+1 wood  (" + n + ")"; }
-    public static string GotStone(int n) { return Ar.On ? Ar.Fix("+1 حجر - عندك " + n)  : "+1 stone  (" + n + ")"; }
-    public static string GotDirt(int n)  { return Ar.On ? Ar.Fix("+1 طين - عندك " + n)  : "+1 dirt  (" + n + ")"; }
-    public static string GotTable()      { return Ar.On ? Ar.Fix("لميت الترابيزة")       : "table picked up"; }
+    public static string GotWood(int n)  { return Ar.On ? Ar.Fix("+1 خشب - لديك " + n)  : "+1 wood  (" + n + ")"; }
+    public static string GotStone(int n) { return Ar.On ? Ar.Fix("+1 حجر - لديك " + n)  : "+1 stone  (" + n + ")"; }
+    public static string GotDirt(int n)  { return Ar.On ? Ar.Fix("+1 طين - لديك " + n)  : "+1 dirt  (" + n + ")"; }
+    public static string GotTable()      { return Ar.On ? Ar.Fix("التقطت الطاولة")       : "table picked up"; }
 
-    public static string EightWood()     { return Ar.On ? Ar.Fix("8 خشب - اصنع الترابيزة") : "8 wood - craft the table"; }
-    public static string Deep40()        { return Ar.On ? Ar.Fix("وصلت 40 م - اصنع الفأس الحجرى") : "40 m deep - craft the stone pickaxe"; }
-    public static string Need8Wood(int w){ return Ar.On ? Ar.Fix("محتاج 8 خشب - عندك " + w + "/8") : "need 8 wood (" + w + "/8)"; }
-    public static string Crafted()       { return Ar.On ? Ar.Fix("الترابيزة جاهزة - دلوقتى حطها") : "table crafted - now PLACE it in the world"; }
-    public static string NoRoom()        { return Ar.On ? Ar.Fix("مفيش مكان قدام - دور على أرض فاضية") : "no room in front - find open ground"; }
-    public static string Placed()        { return Ar.On ? Ar.Fix("الترابيزة اتحطت. احفر لـ 40 م") : "table placed. now dig to 40 m"; }
-    public static string NeedPick(int w, int s) { return Ar.On ? Ar.Fix("محتاج 5 خشب و 3 حجر - عندك " + w + " و " + s) : "need 5 wood + 3 stone (have " + w + " / " + s + ")"; }
-    public static string PickMade()      { return Ar.On ? Ar.Fix("الفأس الحجرى جاهز - الحجر بيكسر بسرعة") : "stone pickaxe - stone now breaks fast"; }
-    public static string Nothing()       { return Ar.On ? Ar.Fix("مفيش حاجة تتعمل دلوقتى") : "nothing to use right now"; }
+    public static string EightWood()     { return Ar.On ? Ar.Fix("8 خشب - اصنع الطاولة") : "8 wood - craft the table"; }
+    public static string Deep40()        { return Ar.On ? Ar.Fix("وصلت إلى 40 م - اصنع الفأس الحجرية") : "40 m deep - craft the stone pickaxe"; }
+    public static string Need8Wood(int w){ return Ar.On ? Ar.Fix("تحتاج 8 خشب - لديك " + w + "/8") : "need 8 wood (" + w + "/8)"; }
+    public static string Crafted()       { return Ar.On ? Ar.Fix("الطاولة جاهزة - ضعها الآن") : "table crafted - now PLACE it in the world"; }
+    public static string NoRoom()        { return Ar.On ? Ar.Fix("لا يوجد مكان أمامك - ابحث عن أرض فارغة") : "no room in front - find open ground"; }
+    public static string Placed()        { return Ar.On ? Ar.Fix("تم وضع الطاولة. احفر حتى 40 م") : "table placed. now dig to 40 m"; }
+    public static string NeedPick(int w, int s) { return Ar.On ? Ar.Fix("تحتاج 5 خشب و 3 حجر - لديك " + w + " و " + s) : "need 5 wood + 3 stone (have " + w + " / " + s + ")"; }
+    public static string PickMade()      { return Ar.On ? Ar.Fix("الفأس الحجرية جاهزة - لكنها تتكسر بسرعة") : "stone pickaxe - stone now breaks fast"; }
+    public static string Nothing()       { return Ar.On ? Ar.Fix("لا يوجد شيء لاستعماله الآن") : "nothing to use right now"; }
 
-    public static string Use()   { return Ar.On ? Ar.Fix("استخدم") : "USE"; }
+    public static string Use()   { return Ar.On ? Ar.Fix("استعمل") : "USE"; }
     public static string Craft() { return Ar.On ? Ar.Fix("اصنع")   : "CRAFT"; }
-    public static string Place() { return Ar.On ? Ar.Fix("حط")     : "PLACE"; }
+    public static string Place() { return Ar.On ? Ar.Fix("ضع")     : "PLACE"; }
 }
