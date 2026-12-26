@@ -1247,12 +1247,17 @@ public class OmegaSurvival : MonoBehaviour
         // Fix (main, 12:59): never place a right-aligned row from a measured width - anchor it with a
         // full-width rect and UpperRight, and let CalcSize decide only whether the counters need a third row.
         float fullW = Screen.width - 2f * m;
-        // Build #24 (29 px) and #26 (23 px) both drew row 2 as ISOLATED letters while row 1 (26 px, stBig)
-        // joins correctly. Same shaper, same font asset: the only remaining difference is the style/size,
-        // so row 2 now borrows stBig's metrics exactly. Counters always get their own row on a narrow screen.
-        float counterY = (qw + cw + 3f * m > Screen.width) ? rowY + bh * 1.15f : rowY;
+        // DIAGNOSTIC BUILD #28 (main, 13:22): prove whether row 2 is one line of broken glyphs or two lines
+        // stacked on each other. The counters go to a FIXED offset (not a computed one) and the four numbers
+        // are printed on screen so the cause is measured, not guessed.
+        float counterY = rowY + bh * 2.0f;
         LabelOutlined(stHudR, new Rect(m, rowY, fullW, bh * 1.30f), questLine);
         LabelOutlined(stHudL, new Rect(m, counterY, fullW, bh * 1.30f), counterLine);
+        float dbgQx = Screen.width - m - qw, dbgCx = m;
+        LabelOutlined(stSmall, new Rect(m, Screen.height - bh * 3.6f, fullW, bh),
+            "DIAG qx=" + dbgQx.ToString("0") + " cx=" + dbgCx.ToString("0") + " qw=" + qw.ToString("0") +
+            " cw=" + cw.ToString("0") + " W=" + Screen.width.ToString("0") + " rowY=" + rowY.ToString("0") +
+            " cY=" + counterY.ToString("0"));
 
         // ---- pads ----
         DrawPad(pads[2].r, 2, "");
