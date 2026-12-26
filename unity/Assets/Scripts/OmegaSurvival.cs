@@ -60,6 +60,7 @@ public class OmegaSurvival : MonoBehaviour
     };
 
     int cx, cy;               // the cell the feet are in
+    int spawnX;               // the column the run starts on, used by respawn
     int fx, fy;               // the cell he came from
     float stepT;              // accumulator inside the current step: 0..1, carries the leftover
     bool stepping;            // a step is in flight
@@ -152,6 +153,7 @@ public class OmegaSurvival : MonoBehaviour
 
     void Awake()
     {
+        I = this;
         Application.targetFrameRate = 60;
         QualitySettings.vSyncCount = 0;
 
@@ -163,6 +165,7 @@ public class OmegaSurvival : MonoBehaviour
         // BuildClouds();  // the cloud strip reads as flat grey blobs: off until it is redrawn
         BuildRain();
         SpawnPlayer();
+        SpawnEnemies();
         white = Texture2D.whiteTexture;
         Debug.Log("OMEGA SURVIVAL aground-move: world " + WorldW + "x" + WorldH + " spawn " + cx + "," + cy);
     }
@@ -340,6 +343,114 @@ public class OmegaSurvival : MonoBehaviour
         Debug.Log("hero poses: " + hero.Length + " from " + heroTex.width + "x" + heroTex.height + " at ppu " + HeroPpu);
     }
 
+    // =========================================================
+    //  ENEMIES - the ONE place Enemy.cs is wired into the game
+    // =========================================================
+    static readonly Rect[] EnemyRects =
+    {
+        new Rect(0f,   0f, 32f, 40f),    // grunt idle
+        new Rect(32f,  0f, 32f, 40f),    // grunt attack
+        new Rect(64f,  0f, 32f, 40f),    // crawler idle
+        new Rect(96f,  0f, 32f, 40f),    // crawler attack
+        new Rect(128f, 0f, 32f, 40f),    // wisp idle
+        new Rect(160f, 0f, 32f, 40f)     // wisp attack
+    };
+    const int EnemyCount = 6;
+    const float EnemySpawnMin = 8f;       // cells from the spawn column
+    const float EnemySpawnMax = 17f;
+    const float RespawnInvuln = 1.5f;     // seconds of grace after a respawn
+    float invulnT;
+
+    public static OmegaSurvival I;
+
+    readonly List<Enemy> enemies = new List<Enemy>();
+    const float PlayerHitRange = 1.7f;   // cells, how far a swing reaches
+    const float PlayerHitDamage = 12f;
+    const float PlayerHitHeight = 1.8f;  // cells, vertical tolerance of a swing
+
+    Enemy EnemyInFront()
+    {
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            var e = enemies[i];
+            if (e == null || e.Dead) continue;
+            Vector2 f = e.Feet;
+            if (Mathf.Abs(f.y - py) > PlayerHitHeight) continue;
+            float dx = f.x - px;
+            if (Mathf.Abs(dx) > PlayerHitRange) continue;
+            if ((dx >= 0f) == facingRight) return e;
+        }
+        return null;
+    }
+
+    public Vector2 PlayerFeet() { return new Vector2(px, py); }
+    public bool SolidCellAt(int x, int y) { return SolidAt(x, y); }
+
+    public void DamagePlayer(float amount)
+    {
+        if (invulnT > 0f) return;
+        health -= amount;
+        invulnT = 0.35f;
+        if (health <= 0f)
+        {
+            health = MaxHealth;
+            Respawn();
+        }
+    }
+
+    void Respawn()
+    {
+        cx = spawnX;
+        cy = SurfaceCol(spawnX) + 1;
+        px = cx + 0.5f;
+        py = cy;
+        vx = px; vy = py;                 // visual feet, so the sprite does not slide in
+        velX = 0f; velY = 0f;
+        stepping = false; stepT = 0f;
+        invulnT = RespawnInvuln;
+    }
+
+    void SpawnEnemies()
+    {
+        var tex = Resources.Load<Texture2D>("Art/enemies");
+        if (tex == null) { Debug.LogWarning("missing Art/enemies - no enemies this run"); return; }
+        tex.filterMode = FilterMode.Point;
+        tex.wrapMode = TextureWrapMode.Clamp;
+        var frames = new Sprite[EnemyRects.Length];
+        for (int i = 0; i < EnemyRects.Length; i++)
+            frames[i] = Sprite.Create(tex, EnemyRects[i], new Vector2(0.5f, 0f), HeroPpu, 0, SpriteMeshType.FullRect);
+
+        for (int i = 0; i < EnemyCount; i++)
+        {
+            int side = (i % 2 == 0) ? 1 : -1;
+            float f = (i + 1) / (float)(EnemyCount + 1);
+            int ex = spawnX + side * Mathf.RoundToInt(EnemySpawnMin + (EnemySpawnMax - EnemySpawnMin) * f);
+            if (ex < 2 || ex > WorldW - 3) continue;
+            int ey = SurfaceCol(ex) + 1;
+            if (SolidAt(ex, ey)) continue;
+
+            var go = new GameObject("Enemy" + i);
+            var e = go.AddComponent<Enemy>();
+            int kindIdx = (i % 3) * 2;
+            e.kind = (Enemy.Kind)(i % 3);
+            e.solidAt = SolidAt;
+            e.targetPos = PlayerFeet;
+            e.hitTarget = DamagePlayer;
+            e.died = OnEnemyDied;
+            e.maxHealth = 30f + 10f * (i % 3);
+            e.moveSpeed = 2.0f + 0.5f * (i % 3);
+            e.attackDamage = 6f + 2f * (i % 3);
+            e.Setup(frames[kindIdx], frames[kindIdx + 1], ex + 0.5f, ey);
+            enemies.Add(e);
+        }
+        Debug.Log("enemies spawned: " + EnemyCount);
+    }
+
+    void OnEnemyDied(Enemy e)
+    {
+        enemies.Remove(e);
+    }
+
     void BuildCamera()
     {
         var camGo = new GameObject("Main Camera");
@@ -465,6 +576,7 @@ public class OmegaSurvival : MonoBehaviour
             int s = SurfaceCol(xx);
             if (TileAt(xx, s + 1) == Air && TileAt(xx, s) == Grass) { x = xx; break; }
         }
+        spawnX = x;                       // the column actually used, for respawn
         // a few trees either side of the start, so the opening frame is never empty.
         // Nothing inside +1..+6: the player walks into open ground first (main, 08:57).
         int[] offsets = { -11, -6, 13, 18, 24 };
@@ -540,6 +652,7 @@ public class OmegaSurvival : MonoBehaviour
         UpdateRain(dt);
 
         if (toastT > 0f) toastT -= dt;
+        if (invulnT > 0f) invulnT -= dt;
 
         depth = SurfaceAt(cx) - cy;   // depth is measured from the ground you are standing on, not a global row
         if (stage == Stage.GatherWood && wood >= 8) { stage = Stage.CraftTable; ShowToast(ToastKind.EightWood); }
@@ -844,6 +957,14 @@ public class OmegaSurvival : MonoBehaviour
 
     void DoAct()
     {
+        var foe = EnemyInFront();
+        if (foe != null)
+        {
+            foe.TakeDamage(PlayerHitDamage, px);
+            curPose = HeroChop;              // the chop pose doubles as the swing
+            animT = 0f;
+            return;
+        }
         if (stage == Stage.CraftTable)
         {
             if (wood < 8) { ShowToast(ToastKind.Need8Wood, wood); return; }
