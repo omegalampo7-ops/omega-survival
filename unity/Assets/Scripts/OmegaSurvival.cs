@@ -125,8 +125,12 @@ public class OmegaSurvival : MonoBehaviour
     bool actPressed;
 
     // ---------------- resources and the quest chain ----------------
-    int wood, stone, dirt;
-    bool hasPickaxe;
+    // the real store is Inventory.cs; these four keep every existing line of quest code working
+    readonly Inventory inv = new Inventory();
+    int wood     { get { return inv.Get(Inventory.Item.Wood); }     set { inv.Set(Inventory.Item.Wood, value); } }
+    int stone    { get { return inv.Get(Inventory.Item.Stone); }    set { inv.Set(Inventory.Item.Stone, value); } }
+    int dirt     { get { return inv.Get(Inventory.Item.Dirt); }     set { inv.Set(Inventory.Item.Dirt, value); } }
+    bool hasPickaxe { get { return inv.Get(Inventory.Item.Pickaxe) > 0; } set { inv.Set(Inventory.Item.Pickaxe, value ? 1 : 0); } }
     enum ToastKind { None, GotWood, GotStone, GotDirt, GotTable, EightWood, Deep40, Need8Wood, Crafted, NoRoom, Placed, NeedPick, PickMade, Nothing }
     ToastKind toastKind = ToastKind.None;
     int toastA, toastB;
