@@ -169,6 +169,7 @@ public class OmegaSurvival : MonoBehaviour
         // BuildClouds();  // the cloud strip reads as flat grey blobs: off until it is redrawn
         BuildRain();
         SpawnPlayer();
+        TryLoad();                 // a saved run wins over the fresh spawn
         SpawnEnemies();
         white = Texture2D.whiteTexture;
         Debug.Log("OMEGA SURVIVAL aground-move: world " + WorldW + "x" + WorldH + " spawn " + cx + "," + cy);
@@ -346,6 +347,36 @@ public class OmegaSurvival : MonoBehaviour
             hero[i] = Sprite.Create(heroTex, HeroRects[i], new Vector2(0.5f, 0f), HeroPpu, 0, SpriteMeshType.FullRect);
         Debug.Log("hero poses: " + hero.Length + " from " + heroTex.width + "x" + heroTex.height + " at ppu " + HeroPpu);
     }
+
+    // =========================================================
+    //  SAVE / LOAD - the ONE place GameSave.cs is wired into the game
+    // =========================================================
+    public void SaveRun()
+    {
+        GameSave.Save(tiles, walls, WorldW, WorldH, cx, cy, px, py, (int)stage, depth, inv);
+    }
+
+    public void DeleteSave() { GameSave.Delete(); }
+
+    void TryLoad()
+    {
+        int lx, ly, lstage, ldepth;
+        float lpx, lpy;
+        if (!GameSave.Load(tiles, walls, WorldW, WorldH, out lx, out ly, out lpx, out lpy, out lstage, out ldepth, inv))
+            return;
+        cx = lx; cy = ly;
+        px = lpx; py = lpy;
+        vx = px; vy = py;
+        velX = 0f; velY = 0f;
+        stage = (Stage)lstage;
+        depth = ldepth;
+        InvalidateTiles();         // the saved tiles replace the generated ones: rebuild the meshes
+        BuildChunk();
+        Debug.Log("save loaded: cell " + cx + "," + cy + " stage " + stage);
+    }
+
+    void OnApplicationQuit() { SaveRun(); }
+    void OnApplicationPause(bool paused) { if (paused) SaveRun(); }
 
     // =========================================================
     //  ENEMIES - the ONE place Enemy.cs is wired into the game
