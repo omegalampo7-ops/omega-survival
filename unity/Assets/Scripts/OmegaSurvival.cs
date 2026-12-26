@@ -1018,7 +1018,7 @@ public class OmegaSurvival : MonoBehaviour
 
         stSmall = new GUIStyle(GUI.skin.label);
         if (uiFont != null) stSmall.font = uiFont;
-        stSmall.fontSize = Mathf.RoundToInt(bh * 0.86f * k);
+        stSmall.fontSize = Mathf.RoundToInt(bh * 1.20f * k);
         stSmall.normal.textColor = new Color(0.92f, 0.95f, 1f);
         stSmall.alignment = TextAnchor.UpperLeft;
 
@@ -1070,13 +1070,13 @@ public class OmegaSurvival : MonoBehaviour
         DrawRect(new Rect(bx, by, bw, bh), new Color(0.20f, 0.09f, 0.10f, 0.95f));
         DrawRect(new Rect(bx, by, bw * Mathf.Clamp01(health / MaxHealth), bh), new Color(0.86f, 0.24f, 0.22f, 1f));
 
-        LabelOutlined(stBig, new Rect(bx + bw + 6, by - 6, 230, bh * 1.9f), L.HP(Mathf.CeilToInt(health)));
+        LabelOutlined(stBig, new Rect(bx + bw + 6, by - 6, 330, bh * 2.2f), L.HP(Mathf.CeilToInt(health), Mathf.Max(0, depth)));
         LabelOutlined(stRight, new Rect(Screen.width - 190 - m, m, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms");
 
         // ---- quest and inventory, under the bar ----
-        LabelOutlined(stSmall, new Rect(bx, by + bh + 8, Screen.width - 2 * m, bh * 2.0f), QuestText());
-        LabelOutlined(stSmall, new Rect(bx, by + bh + 8 + bh * 1.75f, Screen.width - 2 * m, bh * 2.0f),
-                      L.Counters(wood, stone, dirt, Mathf.Max(0, depth)));
+        LabelOutlined(stSmall, new Rect(bx, by + bh + 8, Screen.width - 2 * m, bh * 2.6f), QuestText());
+        LabelOutlined(stSmall, new Rect(bx, by + bh + 8 + bh * 2.15f, Screen.width - 2 * m, bh * 2.6f),
+                      L.Counters(wood, stone, dirt));
 
         // ---- pads ----
         DrawPad(pads[2].r, 2, "");

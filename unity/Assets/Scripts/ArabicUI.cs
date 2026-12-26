@@ -215,12 +215,12 @@ public static class Ar
 // =========================================================
 public static class L
 {
-    public static string HP(int hp) { return Ar.On ? Ar.Fix("الصحة " + hp) : "HP " + hp; }
+    public static string HP(int hp, int depth) { return Ar.On ? Ar.Fix("الصحة " + hp + " · العمق " + depth + " م") : "HP " + hp + "  depth " + depth + " m"; }
 
-    public static string Counters(int wood, int stone, int dirt, int depth)
+    public static string Counters(int wood, int stone, int dirt)
     {
-        if (!Ar.On) return "wood " + wood + "   stone " + stone + "   dirt " + dirt + "   depth " + depth + " m";
-        return Ar.Fix("خشب " + wood + "   حجر " + stone + "   طين " + dirt + "   العمق " + depth + " م");
+        if (!Ar.On) return "wood " + wood + "   stone " + stone + "   dirt " + dirt;
+        return Ar.Fix("خشب " + wood + " · حجر " + stone + " · طين " + dirt);
     }
 
     public static string QuestChop(int wood)
