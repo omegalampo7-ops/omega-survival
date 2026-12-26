@@ -17,7 +17,7 @@ public class DayNight : MonoBehaviour
 
     [Header("Night")]
     public Color nightColor = new Color(0.06f, 0.08f, 0.22f, 1f);
-    public float nightAlpha = 0.62f;
+    public float nightAlpha = 0.78f;   // deep enough to read as night, still leaves the light circle readable
     public Color duskColor = new Color(0.85f, 0.45f, 0.20f, 1f);
 
     static DayNight instance;

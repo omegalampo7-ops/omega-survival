@@ -416,6 +416,10 @@ public class OmegaSurvival : MonoBehaviour
     const float EnemySpawnMin = 8f;       // cells from the spawn column
     const float EnemySpawnMax = 17f;
     const float RespawnInvuln = 1.5f;     // seconds of grace after a respawn
+    const int   NightEnemyMax = 10;       // how many may be alive at once at night
+    const float NightSpawnEvery = 8f;     // seconds between night spawns
+    Sprite[] enemyFrames;                 // kept so night waves can spawn without reloading
+    float nightSpawnT;
     const float DeathCardTime = 2.2f;     // how long the death card stays up
     const float SwingTime = 0.18f;        // how long the swing pose holds
     float invulnT;
@@ -616,6 +620,7 @@ public class OmegaSurvival : MonoBehaviour
         var frames = new Sprite[EnemyRects.Length];
         for (int i = 0; i < EnemyRects.Length; i++)
             frames[i] = Sprite.Create(tex, EnemyRects[i], new Vector2(0.5f, 0f), HeroPpu, 0, SpriteMeshType.FullRect);
+        enemyFrames = frames;                 // night waves reuse them
 
         for (int i = 0; i < EnemyCount; i++)
         {
@@ -1736,11 +1741,14 @@ public class OmegaSurvival : MonoBehaviour
         EnsureStyles(bh, padS);
 
         DrawWeather();
+#if !OMEGA_NO_DAYNIGHT && !OMEGA_NO_ENEMIES
+        TickNight();                                  // night brings more of them
+#endif
 #if !OMEGA_NO_DAYNIGHT
-        if (DayNight.I != null)                       // one full-screen tint, under the HUD
+        if (DayNight.I != null)                       // night tint with a light hole around the player
         {
             Color tint = DayNight.I.Tint;
-            if (tint.a > 0.001f) DrawRect(new Rect(0f, 0f, Screen.width, Screen.height), tint);
+            if (tint.a > 0.001f) DrawNightTint(tint);
         }
 #endif
 
@@ -1821,6 +1829,81 @@ public class OmegaSurvival : MonoBehaviour
 
         DrawInventory();
         if (deadT > 0f) DrawDeathCard();
+    }
+
+#if !OMEGA_NO_DAYNIGHT && !OMEGA_NO_ENEMIES
+    // Night has a reason: more of them, and they see further in the dark.
+    void TickNight()
+    {
+        if (DayNight.I == null || enemyFrames == null) return;
+        if (DayNight.I.Tint.a < 0.25f) { nightSpawnT = 0f; return; }   // not dark enough yet
+        if (enemies.Count >= NightEnemyMax) return;
+        nightSpawnT += Time.deltaTime;
+        if (nightSpawnT < NightSpawnEvery) return;
+        nightSpawnT = 0f;
+
+        int side = (Random.value < 0.5f) ? -1 : 1;
+        int ex = cx + side * Random.Range(9, 15);
+        if (ex < 2 || ex > WorldW - 3) return;
+        int ey = SurfaceCol(ex) + 1;
+        if (SolidAt(ex, ey)) return;
+
+        var go = new GameObject("NightEnemy");
+        var e = go.AddComponent<Enemy>();
+        int kind = Random.Range(0, 3);
+        int kindIdx = kind * 2;
+        e.kind = (Enemy.Kind)kind;
+        e.solidAt = SolidAt;
+        e.targetPos = PlayerFeet;
+        e.hitTarget = DamagePlayer;
+        e.died = OnEnemyDied;
+        e.maxHealth = 30f + 10f * kind;
+        e.moveSpeed = 2.0f + 0.5f * kind;
+        e.attackDamage = 6f + 2f * kind;
+        e.sightRange = 12f;                  // they find you in the dark
+        e.Setup(enemyFrames[kindIdx], enemyFrames[kindIdx + 1], ex + 0.5f, ey);
+        enemies.Add(e);
+    }
+#endif
+
+    // =========================================================
+    //  NIGHT LIGHT - a soft hole in the tint around the player, no shader
+    //  A grid of blocks, each one's alpha from its distance to the player: cheap, and the
+    //  blocky falloff matches the pixel art. Nothing is drawn inside the light radius.
+    // =========================================================
+    // The camera shows only about 8.3 x 6.2 cells at 640x480 (77.4 px per cell), so a 12 cell
+    // DIAMETER light would cover the whole screen and there would be no night at all.
+    // 3.5 cells of full light + 3.0 cells of fade leaves the corners properly dark.
+    const float NightLightCells = 2.5f;    // fully lit radius, in cells (194 px at 640x480)
+    const float NightFadeCells = 2.5f;     // full night is reached 387 px out: the screen edge
+    const int NightBlocksX = 16;
+    const int NightBlocksY = 12;
+
+    void DrawNightTint(Color tint)
+    {
+        float pxs = ScreenPpu();
+        float lx = WorldToScreenX(px);
+        float ly = WorldToScreenY(py - 0.7f);
+        float lightR = NightLightCells * pxs;
+        float fadeR = NightFadeCells * pxs;
+        float bw = Screen.width / (float)NightBlocksX;
+        float bh = Screen.height / (float)NightBlocksY;
+
+        for (int by = 0; by < NightBlocksY; by++)
+        {
+            for (int bx = 0; bx < NightBlocksX; bx++)
+            {
+                float cxb = (bx + 0.5f) * bw;
+                float cyb = (by + 0.5f) * bh;
+                float dx = cxb - lx;
+                float dy = cyb - ly;
+                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                if (d <= lightR) continue;                       // lit: no overlay at all
+                float k = Mathf.Clamp01((d - lightR) / fadeR);
+                DrawRect(new Rect(bx * bw, by * bh, bw + 1f, bh + 1f),
+                         new Color(tint.r, tint.g, tint.b, tint.a * k));
+            }
+        }
     }
 
     void DrawWeather()
