@@ -93,7 +93,7 @@ public class OmegaSurvival : MonoBehaviour
     float fpsSmooth = 60f;
     float msSmooth = 16.7f;
     float fpsTimer;
-    GUIStyle stBig, stSmall, stRight, stPad, stCenter;
+    GUIStyle stBig, stSmall, stRight, stPad, stCenter, stToast;
     int styleH = -1;
 
     // ---------------- rain ----------------
@@ -992,6 +992,13 @@ public class OmegaSurvival : MonoBehaviour
         stPad.fontStyle = FontStyle.Bold;
         stPad.wordWrap = false;                        // CRAFT must never break into CRA / FT
         stPad.clipping = TextClipping.Overflow;
+
+        stToast = new GUIStyle(GUI.skin.label);        // small: the toast must never shout over the hero
+        stToast.fontSize = Mathf.RoundToInt(padH * 0.12f);
+        stToast.alignment = TextAnchor.MiddleCenter;
+        stToast.normal.textColor = Color.white;
+        stToast.wordWrap = false;
+        stToast.clipping = TextClipping.Overflow;
     }
 
     float ScreenPpu() { return Screen.height / (2f * cam.orthographicSize); }
@@ -1044,10 +1051,12 @@ public class OmegaSurvival : MonoBehaviour
         // ---- toast ----
         if (toastT > 0f && toast.Length > 0)
         {
-            float tw = Mathf.Min(Screen.width * 0.62f, 520f);
-            var tr = new Rect((Screen.width - tw) * 0.5f, Screen.height * 0.22f, tw, bh * 1.7f);
-            DrawRect(tr, new Color(0f, 0f, 0f, 0.6f));
-            GUI.Label(tr, toast, stPad);
+            float tw = Mathf.Min(Screen.width * 0.42f, 340f);
+            float th = bh * 0.95f;
+            // the toast sits just above the pad row: it must never cover the hero
+            var tr = new Rect((Screen.width - tw) * 0.5f, Screen.height - padS - m - th - 8f, tw, th);
+            DrawRect(tr, new Color(0f, 0f, 0f, 0.55f));
+            GUI.Label(tr, toast, stToast);
         }
     }
 
