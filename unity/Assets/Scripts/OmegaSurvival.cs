@@ -824,7 +824,19 @@ public class OmegaSurvival : MonoBehaviour
                     }
                     else
                     {
-                        for (int px = 0; px < 16; px++) chunkBuf[dstRow + px] = atlasBuf[srcRow + px];
+                        // a world-anchored dither: the 16x16 pattern stops repeating visibly,
+                        // and it is stable while the camera moves because it comes from world coordinates
+                        int wy2 = (wy << 4) + py;
+                        for (int px = 0; px < 16; px++)
+                        {
+                            Color32 c = atlasBuf[srcRow + px];
+                            int wx2 = (wx << 4) + px;
+                            int h = ((wx2 * 73856093) ^ (wy2 * 19349663));
+                            h = (h ^ (h >> 13)) & 15;
+                            if (h == 0) { c.r = (byte)(c.r * 0.84f); c.g = (byte)(c.g * 0.84f); c.b = (byte)(c.b * 0.84f); }
+                            else if (h == 1) { c.r = (byte)Mathf.Min(255, c.r + 15); c.g = (byte)Mathf.Min(255, c.g + 15); c.b = (byte)Mathf.Min(255, c.b + 15); }
+                            chunkBuf[dstRow + px] = c;
+                        }
                     }
                 }
             }
