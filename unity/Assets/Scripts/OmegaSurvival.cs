@@ -447,6 +447,7 @@ public class OmegaSurvival : MonoBehaviour
         fx = cx; fy = cy;
         stepT = 1f;
         vx = cx + 0.5f; vy = cy;
+        if (cam != null) cam.transform.position = new Vector3(vx, vy - 1.15f, -10f);
     }
 
     // =========================================================
@@ -873,6 +874,29 @@ public class OmegaSurvival : MonoBehaviour
                             if (h == 0) { c.r = (byte)(c.r * 0.84f); c.g = (byte)(c.g * 0.84f); c.b = (byte)(c.b * 0.84f); }
                             else if (h == 1) { c.r = (byte)Mathf.Min(255, c.r + 15); c.g = (byte)Mathf.Min(255, c.g + 15); c.b = (byte)Mathf.Min(255, c.b + 15); }
                             chunkBuf[dstRow + px] = c;
+                        }
+                        // world-anchored pockets so the underground is not one flat colour
+                        int hh = (wx * 73856093) ^ (wy * 19349663);
+                        if (((hh >> 8) & 3) == 0)
+                        {
+                            Color32 dark;
+                            if (t == DeepStone) dark = new Color32(42, 39, 51, 255);
+                            else if (t == Stone) dark = new Color32(63, 58, 71, 255);
+                            else dark = new Color32(74, 60, 28, 255);
+                            int bx = (hh >> 12) & 11;
+                            int by = (hh >> 16) & 11;
+                            for (int yy = 0; yy < 3; yy++)
+                                for (int xx = 0; xx < 3; xx++)
+                                    if (by + yy < 16 && bx + xx < 16)
+                                        chunkBuf[(dstY + by + yy) * W + dstX + bx + xx] = dark;
+                        }
+                        if (((hh >> 20) & 63) == 7)
+                        {
+                            Color32 ore = new Color32(138, 110, 116, 255);
+                            int ox = (hh >> 4) & 13;
+                            int oy = (hh >> 2) & 13;
+                            chunkBuf[(dstY + oy) * W + dstX + ox] = ore;
+                            chunkBuf[(dstY + oy + 1) * W + dstX + ox + 1] = ore;
                         }
                     }
                 }
