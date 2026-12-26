@@ -169,7 +169,8 @@ public class OmegaSurvival : MonoBehaviour
         // BuildClouds();  // the cloud strip reads as flat grey blobs: off until it is redrawn
         BuildRain();
         SpawnPlayer();
-        TryLoad();                 // a saved run wins over the fresh spawn
+        bool loaded = TryLoad();   // a saved run wins over the fresh spawn
+        if (loaded) spawnX = cx;   // enemies must appear where the player actually is
         SpawnEnemies();
         white = Texture2D.whiteTexture;
         Debug.Log("OMEGA SURVIVAL aground-move: world " + WorldW + "x" + WorldH + " spawn " + cx + "," + cy);
@@ -358,12 +359,12 @@ public class OmegaSurvival : MonoBehaviour
 
     public void DeleteSave() { GameSave.Delete(); }
 
-    void TryLoad()
+    bool TryLoad()
     {
         int lx, ly, lstage, ldepth;
         float lpx, lpy;
         if (!GameSave.Load(tiles, walls, WorldW, WorldH, out lx, out ly, out lpx, out lpy, out lstage, out ldepth, inv))
-            return;
+            return false;
         cx = lx; cy = ly;
         px = lpx; py = lpy;
         vx = px; vy = py;
@@ -373,6 +374,7 @@ public class OmegaSurvival : MonoBehaviour
         InvalidateTiles();         // the saved tiles replace the generated ones: rebuild the meshes
         BuildChunk();
         Debug.Log("save loaded: cell " + cx + "," + cy + " stage " + stage);
+        return true;
     }
 
     void OnApplicationQuit() { SaveRun(); }
@@ -999,6 +1001,10 @@ public class OmegaSurvival : MonoBehaviour
         int dir = -1;
         bool act = false;
 
+        // The legacy Input class only exists when Active Input Handling includes the old manager.
+        // Unity defines ENABLE_LEGACY_INPUT_MANAGER in that case, so this compiles and runs either
+        // way instead of throwing InvalidOperationException on the first frame (see API-REVIEW.md).
+#if ENABLE_LEGACY_INPUT_MANAGER
         if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) dir = 2;
         if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) dir = 3;
         if (Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W)) dir = 0;
@@ -1028,6 +1034,7 @@ public class OmegaSurvival : MonoBehaviour
                 else dir = pads[k].dir;
             }
         }
+#endif
 
         heldDir = dir;
         if (act) actPressed = true;
