@@ -517,13 +517,30 @@ public class OmegaSurvival : MonoBehaviour
         else if (dir == 3) dx = 1;
     }
 
+    bool IsOutdoors(int x, int y)
+    {
+        // in the open = the player stands above the top ground row of his own column (not inside a tunnel or a hole)
+        return y > SurfaceCol(x);
+    }
+
     void TryGo(int dx, int dy)
     {
         int tx = cx + dx, ty = cy + dy;
         if (tx < 1 || tx > WorldW - 2 || ty < 1 || ty > WorldH - 2) return;
 
         byte t = TileAt(tx, ty);
-        if (t != Air && t != Water) { StartDig(tx, ty, dx, dy); return; }   // what is in the way gets dug
+        if (t != Air && t != Water)
+        {
+            bool chop = (t == Trunk || t == Table);      // trees and tables are always chopped, in the open or underground
+            if (!chop && dy == 0 && IsOutdoors(cx, cy))
+            {
+                // on the surface you WALK, you do not dig: one block up is a step, anything higher blocks you
+                if (TileAt(tx, ty + 1) == Air && TileAt(tx, ty + 2) == Air) StepTo(tx, ty + 1, ClimbStep);
+                return;
+            }
+            StartDig(tx, ty, dx, dy);                    // underground (or digging down) the way through is dug
+            return;
+        }
 
         if (dy == 1)
         {
@@ -620,7 +637,8 @@ public class OmegaSurvival : MonoBehaviour
         pads[1] = NewPad(1, new Rect(m + s + gap, by, s, s));             // down
         pads[2] = NewPad(2, new Rect(m, by, s, s));                       // left
         pads[3] = NewPad(3, new Rect(m + (s + gap) * 2f, by, s, s));      // right
-        pads[4] = NewPad(4, new Rect(Screen.width - s - m, by, s, s));    // action
+        float aw = s * 1.55f;                                             // the action pad is wider so CRAFT / PLACE fit on one line
+        pads[4] = NewPad(4, new Rect(Screen.width - aw - m, by, aw, s));   // action
     }
 
     static Pad NewPad(int dir, Rect r) { Pad p; p.r = r; p.dir = dir; return p; }
@@ -948,10 +966,12 @@ public class OmegaSurvival : MonoBehaviour
         stCenter.alignment = TextAnchor.UpperCenter;
 
         stPad = new GUIStyle(GUI.skin.label);
-        stPad.fontSize = Mathf.RoundToInt(padH * 0.34f);
+        stPad.fontSize = Mathf.RoundToInt(padH * 0.30f);
         stPad.alignment = TextAnchor.MiddleCenter;
         stPad.normal.textColor = Color.white;
         stPad.fontStyle = FontStyle.Bold;
+        stPad.wordWrap = false;                        // CRAFT must never break into CRA / FT
+        stPad.clipping = TextClipping.Overflow;
     }
 
     float ScreenPpu() { return Screen.height / (2f * cam.orthographicSize); }
