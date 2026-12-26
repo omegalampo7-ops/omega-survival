@@ -915,6 +915,12 @@ public class OmegaSurvival : MonoBehaviour
         Vector3 cp = Vector3.Lerp(cam.transform.position, want, 1f - Mathf.Exp(-9f * dt));
 
         float halfW = halfH * cam.aspect;
+        // The hero jumps 2.44 cells; the camera lerp lags, so he used to climb into the HUD.
+        // Hard rule: his centre never goes above 28% of the screen height (head stays under the 15% strip).
+        float ppuNow = Screen.height / (2f * halfH);
+        float minHeroY = Screen.height * 0.28f;
+        float heroScreenY = Screen.height * 0.5f - (vy - cp.y) * ppuNow;
+        if (heroScreenY < minHeroY) cp.y = vy - (Screen.height * 0.5f - minHeroY) / ppuNow;
         cp.y = Mathf.Clamp(cp.y, halfH - 0.5f, WorldH - halfH);
         cp.x = Mathf.Clamp(cp.x, halfW, WorldW - halfW);
         // snap to whole art pixels so the tiles stay crisp
@@ -1158,7 +1164,7 @@ public class OmegaSurvival : MonoBehaviour
 
         stSmall = new GUIStyle(GUI.skin.label);
         if (uiFont != null) stSmall.font = uiFont;
-        stSmall.fontSize = Mathf.RoundToInt(bh * 1.20f * k);
+        stSmall.fontSize = Mathf.RoundToInt(bh * 0.95f * k);   // HUD strip: two lines must fit the top 15%
         stSmall.normal.textColor = new Color(0.92f, 0.95f, 1f);
         stSmall.alignment = TextAnchor.UpperLeft;
 
@@ -1217,17 +1223,17 @@ public class OmegaSurvival : MonoBehaviour
         float hpW = stBig.CalcSize(new GUIContent(hpText)).x + 6f;
         float hpRight = bx - 10f;                          // ink right edge, tight against the bar
         LabelOutlined(stBig, new Rect(hpRight - hpW, by - 6, hpW, bh * 2.2f), hpText);
-        LabelOutlined(stRight, new Rect(Screen.width - 190 - m, by + bh * 5.9f, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms");
+        LabelOutlined(stRight, new Rect(Screen.width - 190 - m, Screen.height - bh * 1.35f, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms");
 
         // ---- quest and inventory, under the bar ----
         // One right edge for the whole HUD (main, 09:08): every row ends at Screen.width - m,
         // measured with CalcSize so the row sits exactly on that edge whatever its length.
-        string questLine = QuestText();
-        float qw = stSmall.CalcSize(new GUIContent(questLine)).x + 8f;
-        LabelOutlined(stSmall, new Rect(Screen.width - m - qw, by + bh + 8, qw, bh * 2.6f), questLine);
+        // One line only, inside the top strip (main, 12:12): nothing may sit in the play area,
+        // because the hero jumps 2.44 cells and must never pass behind text.
         string counterLine = L.Counters(wood, stone, dirt);
-        float cw = stSmall.CalcSize(new GUIContent(counterLine)).x + 8f;
-        LabelOutlined(stSmall, new Rect(Screen.width - m - cw, by + bh + 8 + bh * 2.15f, cw, bh * 2.6f), counterLine);
+        string questLine = QuestText() + "  \u00b7  " + counterLine;
+        float qw = stSmall.CalcSize(new GUIContent(questLine)).x + 8f;
+        LabelOutlined(stSmall, new Rect(Screen.width - m - qw, by + bh * 1.02f, qw, bh * 1.30f), questLine);
 
         // ---- pads ----
         DrawPad(pads[2].r, 2, "");
