@@ -45,6 +45,9 @@ public class OmegaSurvival : MonoBehaviour
     const float RunStep  = WalkStep / 1.5f;   // hold a direction past RunAfter and he runs 1.5x (still one cell per step: no tunnelling)
     const float RunAfter = 0.35f;
 
+    // per-frame smoothing (kept out of Update as literals - parent rule: every number is a const)
+    const float DtClamp = 0.1f, FpsMinDt = 0.0001f, FpsLerpK = 0.05f, FpsLogEvery = 5f, MsPerSec = 1000f;
+
     // hero poses: ONE strip, bottom aligned. Drawn at 2x the tile density so he is ~1.2 tiles tall.
     const int HeroStand = 0, HeroWalk1 = 1, HeroWalk2 = 2, HeroDig = 3, HeroChop = 4, HeroClimb = 5, HeroRun = 6;
     const float HeroPpu = Ppu * 2f;
@@ -833,7 +836,7 @@ public class OmegaSurvival : MonoBehaviour
     void Update()
     {
         float dt = Time.deltaTime;
-        if (dt > 0.1f) dt = 0.1f;
+        if (dt > DtClamp) dt = DtClamp;
         animT += dt;
 
         if (swingT > 0f) swingT -= dt;
@@ -878,10 +881,10 @@ public class OmegaSurvival : MonoBehaviour
         if (stage == Stage.GatherWood && wood >= 8) { stage = Stage.CraftTable; ShowToast(ToastKind.EightWood); }
         if (stage == Stage.DigDeep && depth >= 40) { stage = Stage.CraftPickaxe; ShowToast(ToastKind.Deep40); }
 
-        fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(0.0001f, dt), 0.05f);
-        msSmooth = Mathf.Lerp(msSmooth, dt * 1000f, 0.05f);
+        fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(FpsMinDt, dt), FpsLerpK);
+        msSmooth = Mathf.Lerp(msSmooth, dt * MsPerSec, FpsLerpK);
         fpsTimer += dt;
-        if (fpsTimer > 5f) { fpsTimer = 0f; Debug.Log("FPS " + fpsSmooth.ToString("0.0") + "  ms " + msSmooth.ToString("0.0") + "  cell " + cx + "," + cy); }
+        if (fpsTimer > FpsLogEvery) { fpsTimer = 0f; Debug.Log("FPS " + fpsSmooth.ToString("0.0") + "  ms " + msSmooth.ToString("0.0") + "  cell " + cx + "," + cy); }
     }
 
     // =========================================================
