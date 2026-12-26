@@ -1237,8 +1237,14 @@ public class OmegaSurvival : MonoBehaviour
         float qw = stSmall.CalcSize(new GUIContent(questLine)).x + 8f;
         float cw = stSmall.CalcSize(new GUIContent(counterLine)).x + 8f;
         float rowY = by + bh * 1.02f;
-        LabelOutlined(stSmall, new Rect(Screen.width - m - qw, rowY, qw, bh * 1.30f), questLine);
-        LabelOutlined(stSmall, new Rect(m, rowY, cw, bh * 1.30f), counterLine);
+        // Build #25 garbled the whole row, not just the middle: CalcSize over-measures the shaped Arabic,
+        // so questX = width - m - qw went NEGATIVE and the mission line ran across the counters at x = m.
+        // Fix (main, 12:59): never place a right-aligned row from a measured width - anchor it with a
+        // full-width rect and UpperRight, and let CalcSize decide only whether the counters need a third row.
+        float fullW = Screen.width - 2f * m;
+        float counterY = (qw + cw + 3f * m > Screen.width) ? rowY + bh * 1.05f : rowY;
+        LabelOutlined(stRight, new Rect(m, rowY, fullW, bh * 1.30f), questLine);
+        LabelOutlined(stSmall, new Rect(m, counterY, fullW, bh * 1.30f), counterLine);
 
         // ---- pads ----
         DrawPad(pads[2].r, 2, "");
