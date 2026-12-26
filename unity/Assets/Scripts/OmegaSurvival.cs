@@ -458,6 +458,69 @@ public class OmegaSurvival : MonoBehaviour
         return best == null ? "" : best.kind.ToString();
     }
 
+    // =========================================================
+    //  INVENTORY STRIP - 6 slots, bottom centre, between the pads and the action button
+    // =========================================================
+    static byte IconTile(Inventory.Item it)
+    {
+        switch (it)
+        {
+            case Inventory.Item.Wood:    return Trunk;      // the trunk tile is the wood icon
+            case Inventory.Item.Stone:   return Stone;
+            case Inventory.Item.Dirt:    return Dirt;
+            case Inventory.Item.Table:   return Table;
+        }
+        return 0;                                           // pickaxe and meat have no tile
+    }
+
+    static Color IconColor(Inventory.Item it)
+    {
+        switch (it)
+        {
+            case Inventory.Item.Pickaxe: return new Color(0.62f, 0.65f, 0.70f, 1f);
+            case Inventory.Item.Meat:    return new Color(0.72f, 0.26f, 0.24f, 1f);
+        }
+        return new Color(0.30f, 0.30f, 0.34f, 1f);
+    }
+
+    void DrawSpriteIn(Rect r, Sprite sp)
+    {
+        if (sp == null || sp.texture == null) return;
+        Rect tr = sp.textureRect;
+        if (tr.width <= 0f || tr.height <= 0f) return;
+        var uv = new Rect(tr.x / sp.texture.width, tr.y / sp.texture.height,
+                          tr.width / sp.texture.width, tr.height / sp.texture.height);
+        GUI.DrawTextureWithTexCoords(r, sp.texture, uv);
+    }
+
+    void DrawInventory()
+    {
+        float cell = Mathf.Max(26f, Screen.height * 0.075f);
+        float gap = cell * 0.12f;
+        float total = cell * Inventory.SlotCount + gap * (Inventory.SlotCount - 1);
+        float x0 = Screen.width * 0.5f - total * 0.5f;
+        float y0 = Screen.height - cell - Mathf.Max(10f, Screen.height * 0.03f);
+
+        for (int i = 0; i < Inventory.SlotCount; i++)
+        {
+            var r = new Rect(x0 + i * (cell + gap), y0, cell, cell);
+            DrawRect(new Rect(r.x - 1f, r.y - 1f, r.width + 2f, r.height + 2f), new Color(0.86f, 0.88f, 0.92f, 0.80f));
+            DrawRect(r, new Color(0.02f, 0.02f, 0.03f, 0.78f));
+
+            var it = (Inventory.Item)i;
+            byte t = IconTile(it);
+            if (t != 0 && tileSprites != null && t < tileSprites.Length && tileSprites[t] != null)
+                DrawSpriteIn(new Rect(r.x + cell * 0.16f, r.y + cell * 0.16f, cell * 0.68f, cell * 0.68f), tileSprites[t]);
+            else
+                DrawRect(new Rect(r.x + cell * 0.30f, r.y + cell * 0.30f, cell * 0.40f, cell * 0.40f), IconColor(it));
+
+            int n = inv.Get(it);
+            float h = cell * 0.40f;
+            float x = r.x + r.width - 3f;
+            DrawNum(n.ToString(), ref x, r.y + r.height - h - 1f, h);
+        }
+    }
+
     void DrawDeathCard()
     {
         float bh = Screen.height;
@@ -1657,6 +1720,7 @@ public class OmegaSurvival : MonoBehaviour
             ToastWords(ref tx, tr.y + th * 0.13f, th * 0.74f);
         }
 
+        DrawInventory();
         if (deadT > 0f) DrawDeathCard();
     }
 
