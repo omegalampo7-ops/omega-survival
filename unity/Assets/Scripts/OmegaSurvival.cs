@@ -498,8 +498,8 @@ public class OmegaSurvival : MonoBehaviour
         if (toastT > 0f) toastT -= dt;
 
         depth = SurfaceAt(cx) - cy;   // depth is measured from the ground you are standing on, not a global row
-        if (stage == Stage.GatherWood && wood >= 8) { stage = Stage.CraftTable; ShowToast("8 wood - craft the table"); }
-        if (stage == Stage.DigDeep && depth >= 40) { stage = Stage.CraftPickaxe; ShowToast("40 m deep - craft the stone pickaxe"); }
+        if (stage == Stage.GatherWood && wood >= 8) { stage = Stage.CraftTable; ShowToast(L.EightWood()); }
+        if (stage == Stage.DigDeep && depth >= 40) { stage = Stage.CraftPickaxe; ShowToast(L.Deep40()); }
 
         fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(0.0001f, dt), 0.05f);
         msSmooth = Mathf.Lerp(msSmooth, dt * 1000f, 0.05f);
@@ -630,10 +630,10 @@ public class OmegaSurvival : MonoBehaviour
 
     void Collect(byte t)
     {
-        if (t == Trunk) { wood++; ShowToast("+1 wood  (" + wood + ")"); return; }
-        if (t == Stone || t == DeepStone) { stone++; ShowToast("+1 stone  (" + stone + ")"); return; }
-        if (t == Table) { wood += 4; ShowToast("table picked up"); return; }
-        dirt++; ShowToast("+1 dirt  (" + dirt + ")");
+        if (t == Trunk) { wood++; ShowToast(L.GotWood(wood)); return; }
+        if (t == Stone || t == DeepStone) { stone++; ShowToast(L.GotStone(stone)); return; }
+        if (t == Table) { wood += 4; ShowToast(L.GotTable()); return; }
+        dirt++; ShowToast(L.GotDirt(dirt));
     }
 
     void InvalidateTiles() { chunkX = int.MinValue; }
@@ -705,10 +705,10 @@ public class OmegaSurvival : MonoBehaviour
     {
         switch (stage)
         {
-            case Stage.CraftTable: return "CRAFT";
-            case Stage.PlaceTable: return "PLACE";
-            case Stage.CraftPickaxe: return "CRAFT";
-            default: return "USE";
+            case Stage.CraftTable: return L.Craft();
+            case Stage.PlaceTable: return L.Place();
+            case Stage.CraftPickaxe: return L.Craft();
+            default: return L.Use();
         }
     }
 
@@ -716,33 +716,33 @@ public class OmegaSurvival : MonoBehaviour
     {
         if (stage == Stage.CraftTable)
         {
-            if (wood < 8) { ShowToast("need 8 wood (" + wood + "/8)"); return; }
+            if (wood < 8) { ShowToast(L.Need8Wood(wood)); return; }
             wood -= 8;
             stage = Stage.PlaceTable;
-            ShowToast("table crafted - now PLACE it in the world");
+            ShowToast(L.Crafted());
             return;
         }
         if (stage == Stage.PlaceTable)
         {
             int d = facingRight ? 1 : -1;
             int tx = cx + d, ty = cy;
-            if (TileAt(tx, ty) != Air) { ShowToast("no room in front - find open ground"); return; }
+            if (TileAt(tx, ty) != Air) { ShowToast(L.NoRoom()); return; }
             tiles[ty * WorldW + tx] = Table;
             stage = Stage.DigDeep;
             InvalidateTiles();
-            ShowToast("table placed. now dig to 40 m");
+            ShowToast(L.Placed());
             return;
         }
         if (stage == Stage.CraftPickaxe)
         {
-            if (wood < 5 || stone < 3) { ShowToast("need 5 wood + 3 stone (have " + wood + " / " + stone + ")"); return; }
+            if (wood < 5 || stone < 3) { ShowToast(L.NeedPick(wood, stone)); return; }
             wood -= 5; stone -= 3;
             hasPickaxe = true;
             stage = Stage.Done;
-            ShowToast("stone pickaxe - stone now breaks fast");
+            ShowToast(L.PickMade());
             return;
         }
-        ShowToast("nothing to use right now");
+        ShowToast(L.Nothing());
     }
 
     void ShowToast(string m) { toast = m; toastT = 1.8f; }
@@ -967,13 +967,23 @@ public class OmegaSurvival : MonoBehaviour
         if (styleH == Screen.height && stBig != null) return;
         styleH = Screen.height;
 
+        Font uiFont = null;
+        if (Ar.On)
+        {
+            uiFont = Resources.Load<Font>("Fonts/Amiri-Bold");
+            if (uiFont == null) { Debug.LogError("missing Fonts/Amiri-Bold - Arabic HUD turned off"); Ar.On = false; }
+        }
+        float k = Ar.On ? 1.18f : 1f;      // Arabic needs a little more room for its marks
+
         stBig = new GUIStyle(GUI.skin.label);
-        stBig.fontSize = Mathf.RoundToInt(bh * 0.85f);
+        if (uiFont != null) stBig.font = uiFont;
+        stBig.fontSize = Mathf.RoundToInt(bh * 0.85f * k);
         stBig.normal.textColor = Color.white;
         stBig.alignment = TextAnchor.MiddleLeft;
 
         stSmall = new GUIStyle(GUI.skin.label);
-        stSmall.fontSize = Mathf.RoundToInt(bh * 0.66f);
+        if (uiFont != null) stSmall.font = uiFont;
+        stSmall.fontSize = Mathf.RoundToInt(bh * 0.66f * k);
         stSmall.normal.textColor = new Color(0.92f, 0.95f, 1f);
         stSmall.alignment = TextAnchor.UpperLeft;
 
@@ -986,7 +996,8 @@ public class OmegaSurvival : MonoBehaviour
         stCenter.alignment = TextAnchor.UpperCenter;
 
         stPad = new GUIStyle(GUI.skin.label);
-        stPad.fontSize = Mathf.RoundToInt(padH * 0.30f);
+        if (uiFont != null) stPad.font = uiFont;
+        stPad.fontSize = Mathf.RoundToInt(padH * 0.30f * k);
         stPad.alignment = TextAnchor.MiddleCenter;
         stPad.normal.textColor = Color.white;
         stPad.fontStyle = FontStyle.Bold;
@@ -994,7 +1005,8 @@ public class OmegaSurvival : MonoBehaviour
         stPad.clipping = TextClipping.Overflow;
 
         stToast = new GUIStyle(GUI.skin.label);        // small: the toast must never shout over the hero
-        stToast.fontSize = Mathf.RoundToInt(padH * 0.12f);
+        if (uiFont != null) stToast.font = uiFont;
+        stToast.fontSize = Mathf.RoundToInt(padH * 0.12f * (Ar.On ? 1.35f : 1f));
         stToast.alignment = TextAnchor.MiddleCenter;
         stToast.normal.textColor = Color.white;
         stToast.wordWrap = false;
@@ -1023,13 +1035,13 @@ public class OmegaSurvival : MonoBehaviour
         DrawRect(new Rect(bx, by, bw, bh), new Color(0.20f, 0.09f, 0.10f, 0.95f));
         DrawRect(new Rect(bx, by, bw * Mathf.Clamp01(health / MaxHealth), bh), new Color(0.86f, 0.24f, 0.22f, 1f));
 
-        GUI.Label(new Rect(bx + bw + 6, by - 3, 120, bh + 6), "HP " + Mathf.CeilToInt(health), stBig);
+        GUI.Label(new Rect(bx + bw + 6, by - 3, 140, bh + 6), L.HP(Mathf.CeilToInt(health)), stBig);
         GUI.Label(new Rect(Screen.width - 190 - m, m, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms", stRight);
 
         // ---- quest and inventory, under the bar ----
         GUI.Label(new Rect(bx, by + bh + 5, Screen.width - 2 * m, bh * 1.3f), QuestText(), stSmall);
         GUI.Label(new Rect(bx, by + bh + 5 + bh * 1.15f, Screen.width - 2 * m, bh * 1.3f),
-                  "wood " + wood + "   stone " + stone + "   dirt " + dirt + "   depth " + Mathf.Max(0, depth) + " m", stSmall);
+                  L.Counters(wood, stone, dirt, Mathf.Max(0, depth)), stSmall);
 
         // ---- pads ----
         DrawPad(pads[2].r, 2, "");
@@ -1078,12 +1090,12 @@ public class OmegaSurvival : MonoBehaviour
     {
         switch (stage)
         {
-            case Stage.GatherWood: return "quest: chop 8 wood (" + wood + "/8)";
-            case Stage.CraftTable: return "quest: craft the table (8 wood ready)";
-            case Stage.PlaceTable: return "quest: PLACE the table in the world";
-            case Stage.DigDeep: return "quest: dig to 40 m (depth " + Mathf.Max(0, depth) + " m)";
-            case Stage.CraftPickaxe: return "quest: craft the stone pickaxe (5 wood + 3 stone)";
-            default: return "quest complete - keep digging";
+            case Stage.GatherWood: return L.QuestChop(wood);
+            case Stage.CraftTable: return L.QuestCraftTable();
+            case Stage.PlaceTable: return L.QuestPlaceTable();
+            case Stage.DigDeep: return L.QuestDig(Mathf.Max(0, depth));
+            case Stage.CraftPickaxe: return L.QuestPickaxe();
+            default: return L.QuestDone();
         }
     }
 
@@ -1172,6 +1184,17 @@ public class OmegaTextureImport : AssetPostprocessor
         ti.maxTextureSize = 2048;
         ti.isReadable = true;
         Debug.Log("OmegaTextureImport: " + assetPath + " -> Point/Uncompressed/PPU16");
+    }
+
+    void OnPreprocessAsset()
+    {
+        if (!assetPath.StartsWith("Assets/Resources/Fonts/")) return;
+        var fi = assetImporter as TrueTypeFontImporter;
+        if (fi == null) return;
+        fi.fontTextureCase = FontTextureCase.Dynamic;   // any glyph the HUD asks for is rendered on demand
+        fi.includeFontData = true;                      // embed the TTF so WebGL and Android have it
+        fi.fontSize = 32;
+        Debug.Log("OmegaFontImport: " + assetPath + " -> dynamic, embedded");
     }
 }
 
