@@ -27,9 +27,9 @@ public class OmegaSurvival : MonoBehaviour
 
     // ---------------- player: one cell at a time ----------------
     const float Ppu = 16f;
-    const float WalkStep = 0.125f;
-    const float ClimbStep = 0.165f;
-    const float FallStep = 0.10f;
+    const float WalkStep = 0.30f;    // 3.33 cells/s - measured against the screen width (8.3 tiles) and playtested
+    const float ClimbStep = 0.36f;
+    const float FallStep = 0.22f;
     const float RunStep  = WalkStep / 1.5f;   // hold a direction past RunAfter and he runs 1.5x (still one cell per step: no tunnelling)
     const float RunAfter = 0.35f;
 
