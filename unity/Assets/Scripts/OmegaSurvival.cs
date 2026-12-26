@@ -56,6 +56,13 @@ public class OmegaSurvival : MonoBehaviour
     int usedWall;
     int lastMinX = int.MinValue, lastMaxX, lastMinY, lastMaxY;
 
+    // ---------------- mountains: two purple parallax layers (Aground sky) ----------------
+    SpriteRenderer[][] mountains;
+    const string MountainAtlas = "Art/bg-mountains";
+    static readonly float[] MountainParallax = { 0.22f, 0.40f };
+    const int MountainCopies = 4;
+    const float MountainSpacing = 24f;
+
     // ---------------- clouds (parallax, fills the sky) ----------------
     SpriteRenderer[] clouds;
     const int CloudCount = 5;
@@ -113,6 +120,7 @@ public class OmegaSurvival : MonoBehaviour
         BuildCamera();
         BuildPool();
         BuildWallPool();
+        BuildMountains();
         BuildClouds();
         BuildRain();
         SpawnPlayer();
@@ -224,12 +232,13 @@ public class OmegaSurvival : MonoBehaviour
     void LoadSprites()
     {
         tileSprites = new Sprite[TileNames.Length];
-        for (int i = 1; i < TileNames.Length; i++)
+        var atlas = Resources.Load<Texture2D>("Art/tiles");
+        if (atlas == null) Debug.LogError("missing Art/tiles atlas");
+        else
         {
-            var tex = Resources.Load<Texture2D>("Art/" + TileNames[i]);
-            if (tex == null) { Debug.LogWarning("missing texture Art/" + TileNames[i]); continue; }
-            tex.filterMode = FilterMode.Point;
-            tileSprites[i] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), Ppu, 0, SpriteMeshType.FullRect);
+            atlas.filterMode = FilterMode.Point;
+            for (int i = 1; i < TileNames.Length; i++)
+                tileSprites[i] = Sprite.Create(atlas, new Rect((i - 1) * 16, 0, 16, 16), new Vector2(0.5f, 0.5f), Ppu, 0, SpriteMeshType.FullRect);
         }
 
         var sheet = Resources.Load<Texture2D>("Art/player-sheet");
@@ -301,8 +310,37 @@ public class OmegaSurvival : MonoBehaviour
             var sr = go.AddComponent<SpriteRenderer>();
             sr.enabled = false;
             sr.sortingOrder = -20;
-            sr.color = new Color(0.46f, 0.44f, 0.50f, 1f);
+            sr.color = new Color(0f, 0f, 0f, 1f);
             wpool[i] = sr;
+        }
+    }
+
+    void BuildMountains()
+    {
+        mountains = new SpriteRenderer[2][];
+        var root = new GameObject("Mountains");
+        DontDestroyOnLoad(root);
+        var tex = Resources.Load<Texture2D>(MountainAtlas);
+        if (tex != null) tex.filterMode = FilterMode.Point;
+        for (int m = 0; m < 2; m++)
+        {
+            Sprite sp = null;
+            if (tex != null)
+            {
+                float y0 = m == 0 ? tex.height * 0.5f : 0f;
+                sp = Sprite.Create(tex, new Rect(0, y0, tex.width, tex.height * 0.5f), new Vector2(0f, 0f), Ppu, 0, SpriteMeshType.FullRect);
+            }
+            mountains[m] = new SpriteRenderer[MountainCopies];
+            for (int i = 0; i < MountainCopies; i++)
+            {
+                var go = new GameObject("m");
+                go.transform.SetParent(root.transform, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = sp;
+                sr.sortingOrder = m == 0 ? -40 : -35;
+                sr.enabled = sp != null;
+                mountains[m][i] = sr;
+            }
         }
     }
 
@@ -390,6 +428,7 @@ public class OmegaSurvival : MonoBehaviour
         UpdateVisual();
         UpdateSprite();
         UpdateCamera(dt);
+        UpdateMountains();
         UpdateClouds();
         DrawTiles();
         UpdateRain(dt);
@@ -660,6 +699,18 @@ public class OmegaSurvival : MonoBehaviour
         cam.transform.position = cp;
 
         if (Mathf.Abs(Screen.height - lastScreenH) > 2) { lastScreenH = Screen.height; FitCamera(); }
+    }
+
+    void UpdateMountains()
+    {
+        if (mountains == null || mountains[0] == null || mountains[0][0].sprite == null) return;
+        float camX = cam.transform.position.x;
+        for (int m = 0; m < mountains.Length; m++)
+        {
+            float baseX = camX * MountainParallax[m] - MountainSpacing * 2f;
+            for (int i = 0; i < MountainCopies; i++)
+                mountains[m][i].transform.position = new Vector3(Mathf.Round(baseX + i * MountainSpacing), SurfaceRow + 1f, 0f);
+        }
     }
 
     void UpdateClouds()
