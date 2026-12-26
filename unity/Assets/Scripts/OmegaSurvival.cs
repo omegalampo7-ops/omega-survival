@@ -1212,6 +1212,79 @@ public class OmegaSurvival : MonoBehaviour
     float WorldToScreenY(float wy) { return Screen.height * 0.5f - (wy - cam.transform.position.y) * ScreenPpu(); }
     float WorldToScreenX(float wx) { return Screen.width * 0.5f + (wx - cam.transform.position.x) * ScreenPpu(); }
 
+    // ---- sprite words (build #27: a wrapped Arabic label drew as two stacked lines) ----
+    // One atlas (Resources/HudWords/hud_atlas.png) packed by tools/make_hud_atlas.py, which also
+    // generates HudAtlasRects.cs. The PNGs were shaped once by FreeType/raqm, so nothing can
+    // un-shape at run time, and there is only ONE binary to ship.
+    Texture2D hudAtlas;
+
+    Texture2D Atlas()
+    {
+        if (hudAtlas == null) hudAtlas = Resources.Load<Texture2D>("HudWords/hud_atlas");
+        return hudAtlas;
+    }
+
+    void DrawWord(string key, ref float x, float y, float h)     // advances x leftward
+    {
+        Texture2D t = Atlas();
+        Rect uv;
+        if (t == null || !HudAtlasRects.Get(key, out uv)) return;
+        float aspect = (uv.width * HudAtlasRects.AtlasW) / (uv.height * HudAtlasRects.AtlasH);
+        float w = h * aspect;
+        var r = new Rect(x - w, y, w, h);
+        var old = GUI.color;
+        GUI.color = new Color(0f, 0f, 0f, 0.85f);
+        GUI.DrawTextureWithTexCoords(new Rect(r.x - 1f, r.y, r.width, r.height), t, uv);
+        GUI.DrawTextureWithTexCoords(new Rect(r.x + 1f, r.y, r.width, r.height), t, uv);
+        GUI.DrawTextureWithTexCoords(new Rect(r.x, r.y - 1f, r.width, r.height), t, uv);
+        GUI.DrawTextureWithTexCoords(new Rect(r.x, r.y + 1f, r.width, r.height), t, uv);
+        GUI.color = Color.white;
+        GUI.DrawTextureWithTexCoords(r, t, uv);
+        GUI.color = old;
+        x -= w + 6f;
+    }
+
+    void DrawNum(string v, ref float x, float y, float h)        // digits need no shaping
+    {
+        float w = stBig.CalcSize(new GUIContent(v)).x + 6f;
+        LabelOutlined(stBig, new Rect(x - w, y - h * 0.05f, w, h * 1.2f), v);
+        x -= w + 6f;
+    }
+
+    void QuestRow(float right, float y, float h)
+    {
+        float x = right;
+        DrawWord("quest", ref x, y, h);
+        switch (stage)
+        {
+            case Stage.GatherWood:
+                DrawWord("chop", ref x, y, h); DrawNum("8", ref x, y, h); DrawWord("wood", ref x, y, h);
+                DrawWord("dash", ref x, y, h); DrawNum(wood + "/8", ref x, y, h);
+                break;
+            case Stage.CraftTable:
+                DrawWord("craft", ref x, y, h); DrawWord("table", ref x, y, h); DrawWord("dash", ref x, y, h);
+                DrawNum("8", ref x, y, h); DrawWord("wood", ref x, y, h); DrawWord("ready", ref x, y, h);
+                break;
+            case Stage.PlaceTable:
+                DrawWord("place", ref x, y, h); DrawWord("table", ref x, y, h); DrawWord("on_ground", ref x, y, h);
+                break;
+            case Stage.DigDeep:
+                DrawWord("dig", ref x, y, h); DrawWord("until", ref x, y, h); DrawNum("40", ref x, y, h);
+                DrawWord("meter", ref x, y, h); DrawWord("dash", ref x, y, h);
+                DrawWord("depth", ref x, y, h); DrawNum(Mathf.Max(0, depth).ToString(), ref x, y, h);
+                DrawWord("meter", ref x, y, h);
+                break;
+            case Stage.CraftPickaxe:
+                DrawWord("craft", ref x, y, h); DrawWord("pick", ref x, y, h); DrawWord("dash", ref x, y, h);
+                DrawNum("5", ref x, y, h); DrawWord("wood", ref x, y, h); DrawWord("and", ref x, y, h);
+                DrawNum("3", ref x, y, h); DrawWord("stone", ref x, y, h);
+                break;
+            default:
+                DrawWord("done", ref x, y, h); DrawWord("dash", ref x, y, h); DrawWord("keep_digging", ref x, y, h);
+                break;
+        }
+    }
+
     void OnGUI()
     {
         if (Event.current.type != EventType.Repaint) return;
@@ -1242,31 +1315,31 @@ public class OmegaSurvival : MonoBehaviour
         // ---- quest and inventory, under the bar ----
         // One right edge for the whole HUD (main, 09:08): every row ends at Screen.width - m,
         // measured with CalcSize so the row sits exactly on that edge whatever its length.
-        // One visual line inside the top strip (main, 12:12): nothing may sit in the play area,
-        // because the hero jumps 2.44 cells and must never pass behind text.
-        // Build #24 proved the two strings must stay separate: each is already shaped and
-        // reversed by L, so joining them scrambles the Arabic. Mission right, counters left.
-        string questLine = QuestText();
-        string counterLine = L.Counters(wood, stone, dirt);
-        float qw = stSmall.CalcSize(new GUIContent(questLine)).x + 8f;
-        float cw = stSmall.CalcSize(new GUIContent(counterLine)).x + 8f;
-        float rowY = by + bh * 1.02f;
-        // Build #25 garbled the whole row, not just the middle: CalcSize over-measures the shaped Arabic,
-        // so questX = width - m - qw went NEGATIVE and the mission line ran across the counters at x = m.
-        // Fix (main, 12:59): never place a right-aligned row from a measured width - anchor it with a
-        // full-width rect and UpperRight, and let CalcSize decide only whether the counters need a third row.
-        float fullW = Screen.width - 2f * m;
-        // DIAGNOSTIC BUILD #28 (main, 13:22): prove whether row 2 is one line of broken glyphs or two lines
-        // stacked on each other. The counters go to a FIXED offset (not a computed one) and the four numbers
-        // are printed on screen so the cause is measured, not guessed.
-        float counterY = rowY + bh * 2.0f;
-        LabelOutlined(stHudR, new Rect(m, rowY, fullW, bh * 1.30f), questLine);
-        LabelOutlined(stHudL, new Rect(m, counterY, fullW, bh * 1.30f), counterLine);
-        float dbgQx = Screen.width - m - qw, dbgCx = m;
-        LabelOutlined(stSmall, new Rect(m, Screen.height - bh * 3.6f, fullW, bh),
-            "DIAG qx=" + dbgQx.ToString("0") + " cx=" + dbgCx.ToString("0") + " qw=" + qw.ToString("0") +
-            " cw=" + cw.ToString("0") + " W=" + Screen.width.ToString("0") + " rowY=" + rowY.ToString("0") +
-            " cY=" + counterY.ToString("0"));
+        // HUD rows are SPRITE words + text numbers (main approved the mockups at 13:40).
+        // A wrapped Arabic label drew as two stacked lines (build #27), and a PNG cannot wrap.
+        float rowH = bh * 1.62f;                    // on-screen sprite height
+        float rowY = by + bh * 1.05f;
+        float x = bx - 12f;
+        DrawWord("hp", ref x, rowY, rowH);
+        DrawNum(Mathf.CeilToInt(health).ToString(), ref x, rowY, rowH);
+        DrawWord("dot", ref x, rowY, rowH);
+        DrawWord("depth", ref x, rowY, rowH);
+        DrawNum(Mathf.Max(0, depth).ToString(), ref x, rowY, rowH);
+        DrawWord("meter", ref x, rowY, rowH);
+
+        float row2 = rowY + rowH * 1.02f;
+        x = Screen.width - m;
+        DrawWord("wood", ref x, row2, rowH);
+        DrawNum(wood.ToString(), ref x, row2, rowH);
+        DrawWord("dot", ref x, row2, rowH);
+        DrawWord("stone", ref x, row2, rowH);
+        DrawNum(stone.ToString(), ref x, row2, rowH);
+        DrawWord("dot", ref x, row2, rowH);
+        DrawWord("dirt", ref x, row2, rowH);
+        DrawNum(dirt.ToString(), ref x, row2, rowH);
+
+        float row3 = row2 + rowH * 1.02f;
+        QuestRow(Screen.width - m, row3, rowH);
 
         // ---- pads ----
         DrawPad(pads[2].r, 2, "");
