@@ -485,7 +485,7 @@ public class OmegaSurvival : MonoBehaviour
 
         if (toastT > 0f) toastT -= dt;
 
-        depth = SurfaceRow - cy;
+        depth = SurfaceAt(cx) - cy;   // depth is measured from the ground you are standing on, not a global row
         if (stage == Stage.GatherWood && wood >= 8) { stage = Stage.CraftTable; ShowToast("8 wood - craft the table"); }
         if (stage == Stage.DigDeep && depth >= 40) { stage = Stage.CraftPickaxe; ShowToast("40 m deep - craft the stone pickaxe"); }
 
