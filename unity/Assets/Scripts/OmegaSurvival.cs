@@ -123,7 +123,7 @@ public class OmegaSurvival : MonoBehaviour
         BuildCamera();
         BuildChunk();
         BuildMountains();
-        BuildClouds();
+        // BuildClouds();  // the cloud strip reads as flat grey blobs: off until it is redrawn
         BuildRain();
         SpawnPlayer();
         white = Texture2D.whiteTexture;
@@ -475,7 +475,6 @@ public class OmegaSurvival : MonoBehaviour
         UpdateSprite();
         UpdateCamera(dt);
         UpdateMountains();
-        UpdateClouds();
         DrawTerrain();
         UpdateRain(dt);
 
