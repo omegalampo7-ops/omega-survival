@@ -110,7 +110,7 @@ public class OmegaSurvival : MonoBehaviour
     float fpsSmooth = 60f;
     float msSmooth = 16.7f;
     float fpsTimer;
-    GUIStyle stBig, stSmall, stRight, stPad, stCenter, stToast;
+    GUIStyle stBig, stSmall, stRight, stPad, stCenter, stToast, stHudL, stHudR;
     int styleH = -1;
 
     // ---------------- rain ----------------
@@ -1171,6 +1171,11 @@ public class OmegaSurvival : MonoBehaviour
         stRight = new GUIStyle(stSmall);
         stRight.alignment = TextAnchor.UpperRight;
 
+        stHudL = new GUIStyle(stBig);      // row 2: stBig metrics, left aligned
+        stHudL.alignment = TextAnchor.UpperLeft;
+        stHudR = new GUIStyle(stBig);      // row 2: stBig metrics, right aligned
+        stHudR.alignment = TextAnchor.UpperRight;
+
         stCenter = new GUIStyle(GUI.skin.label);
         stCenter.fontSize = Mathf.RoundToInt(bh * 0.72f);
         stCenter.normal.textColor = new Color(1f, 0.95f, 0.72f);
@@ -1242,9 +1247,12 @@ public class OmegaSurvival : MonoBehaviour
         // Fix (main, 12:59): never place a right-aligned row from a measured width - anchor it with a
         // full-width rect and UpperRight, and let CalcSize decide only whether the counters need a third row.
         float fullW = Screen.width - 2f * m;
-        float counterY = (qw + cw + 3f * m > Screen.width) ? rowY + bh * 1.05f : rowY;
-        LabelOutlined(stRight, new Rect(m, rowY, fullW, bh * 1.30f), questLine);
-        LabelOutlined(stSmall, new Rect(m, counterY, fullW, bh * 1.30f), counterLine);
+        // Build #24 (29 px) and #26 (23 px) both drew row 2 as ISOLATED letters while row 1 (26 px, stBig)
+        // joins correctly. Same shaper, same font asset: the only remaining difference is the style/size,
+        // so row 2 now borrows stBig's metrics exactly. Counters always get their own row on a narrow screen.
+        float counterY = (qw + cw + 3f * m > Screen.width) ? rowY + bh * 1.15f : rowY;
+        LabelOutlined(stHudR, new Rect(m, rowY, fullW, bh * 1.30f), questLine);
+        LabelOutlined(stHudL, new Rect(m, counterY, fullW, bh * 1.30f), counterLine);
 
         // ---- pads ----
         DrawPad(pads[2].r, 2, "");
