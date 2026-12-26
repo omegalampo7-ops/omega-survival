@@ -27,8 +27,8 @@ public class OmegaSurvival : MonoBehaviour
 
     // ---------------- player: one cell at a time ----------------
     const float Ppu = 16f;
-    const float WalkStep = 0.30f;    // 3.33 cells/s - measured against the screen width (8.3 tiles) and playtested
-    const float ClimbStep = 0.36f;
+    const float WalkStep = 0.162f;   // 6.19 cells/s - matched to the HTML5 build the user praised (MOVE 99px / TILE 16)
+    const float ClimbStep = 0.21f;   // 4.75 cells/s - matched to HTML5 CLIMB 76px / TILE 16
     const float FallStep = 0.22f;
     const float RunStep  = WalkStep / 1.5f;   // hold a direction past RunAfter and he runs 1.5x (still one cell per step: no tunnelling)
     const float RunAfter = 0.35f;
@@ -503,6 +503,12 @@ public class OmegaSurvival : MonoBehaviour
 
         ReadInput();
 
+        // hold time is measured once per FRAME, not once per step: it used to be incremented inside
+        // TickMove (which runs once per step), so RunAfter = 0.35 s really took ~21 steps (~6 s) and
+        // the run never came on during a normal hold. One place only - never add it twice.
+        if (heldDir >= 0) moveHeld += dt;
+        else moveHeld = 0f;
+
         // One cell per stepDur, driven by an accumulator. Two bugs lived here until now:
         // the leftover time was clamped away at every step, and the move only ran on the frame
         // AFTER the step completed - so the real speed depended on the frame rate (3.0 cells/s at
@@ -552,7 +558,6 @@ public class OmegaSurvival : MonoBehaviour
         if (actPressed) { actPressed = false; DoAct(); return; }
         if (heldDir >= 0)
         {
-            moveHeld += Time.deltaTime;
             DirVec(heldDir, out int dx, out int dy);
             TryGo(dx, dy);
             return;
@@ -622,11 +627,11 @@ public class OmegaSurvival : MonoBehaviour
     {
         switch (t)
         {
-            case Grass: case Dirt: case Sand: return 0.28f;
+            case Grass: case Dirt: case Sand: return 0.35f;   // HTML5 hard 0.35
             case Trunk: return 0.5f;
             case Table: return 0.2f;
-            case Stone: return hasPickaxe ? 0.30f : 1.0f;
-            case DeepStone: return hasPickaxe ? 0.55f : 2.0f;
+            case Stone: return hasPickaxe ? 0.85f : 1.0f;     // HTML5 hard 0.85
+            case DeepStone: return hasPickaxe ? 1.9f : 2.0f;   // HTML5 hard 1.9
             default: return 0.3f;
         }
     }
@@ -949,7 +954,20 @@ public class OmegaSurvival : MonoBehaviour
                     int dstRow = (dstY + py) * W + dstX;
                     if (wall)
                     {
-                        for (int px = 0; px < 16; px++) chunkBuf[dstRow + px] = new Color32(0, 0, 0, 255);
+                        // the ground behind you, exactly like the HTML5 build (art.js backwallTile): the same
+                        // tile with a dark blue-black overlay - 34% dirt, 38% stone, 42% deep rock. Pure black
+                        // made every tunnel read as a hole in the world.
+                        float ba = (t == Stone) ? 0.38f : (t == DeepStone) ? 0.42f : 0.34f;
+                        float bk = 1f - ba;
+                        for (int px = 0; px < 16; px++)
+                        {
+                            Color32 c = atlasBuf[srcRow + px];
+                            c.r = (byte)(c.r * bk + 12f * ba);
+                            c.g = (byte)(c.g * bk + 16f * ba);
+                            c.b = (byte)(c.b * bk + 26f * ba);
+                            c.a = 255;
+                            chunkBuf[dstRow + px] = c;
+                        }
                     }
                     else
                     {
