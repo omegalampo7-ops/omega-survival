@@ -1070,12 +1070,12 @@ public class OmegaSurvival : MonoBehaviour
         DrawRect(new Rect(bx, by, bw, bh), new Color(0.20f, 0.09f, 0.10f, 0.95f));
         DrawRect(new Rect(bx, by, bw * Mathf.Clamp01(health / MaxHealth), bh), new Color(0.86f, 0.24f, 0.22f, 1f));
 
-        LabelOutlined(stBig, new Rect(bx + bw + 6, by - 4, 210, bh + 8), L.HP(Mathf.CeilToInt(health)));
+        LabelOutlined(stBig, new Rect(bx + bw + 6, by - 6, 230, bh * 1.9f), L.HP(Mathf.CeilToInt(health)));
         LabelOutlined(stRight, new Rect(Screen.width - 190 - m, m, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms");
 
         // ---- quest and inventory, under the bar ----
-        LabelOutlined(stSmall, new Rect(bx, by + bh + 5, Screen.width - 2 * m, bh * 1.3f), QuestText());
-        LabelOutlined(stSmall, new Rect(bx, by + bh + 5 + bh * 1.15f, Screen.width - 2 * m, bh * 1.3f),
+        LabelOutlined(stSmall, new Rect(bx, by + bh + 8, Screen.width - 2 * m, bh * 2.0f), QuestText());
+        LabelOutlined(stSmall, new Rect(bx, by + bh + 8 + bh * 1.75f, Screen.width - 2 * m, bh * 2.0f),
                       L.Counters(wood, stone, dirt, Mathf.Max(0, depth)));
 
         // ---- pads ----
