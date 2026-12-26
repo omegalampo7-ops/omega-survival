@@ -31,6 +31,20 @@ public class OmegaSurvival : MonoBehaviour
     const float ClimbStep = 0.165f;
     const float FallStep = 0.10f;
 
+    // hero poses: ONE strip, bottom aligned. Drawn at 2x the tile density so he is ~1.2 tiles tall.
+    const int HeroStand = 0, HeroWalk1 = 1, HeroWalk2 = 2, HeroDig = 3, HeroChop = 4, HeroClimb = 5, HeroRun = 6;
+    const float HeroPpu = Ppu * 2f;
+    static readonly Rect[] HeroRects =
+    {
+        new Rect(0f, 0f, 19f, 39f),      // stand
+        new Rect(19f, 0f, 21f, 37f),     // walk 1
+        new Rect(40f, 0f, 18f, 38f),     // walk 2
+        new Rect(58f, 0f, 25f, 37f),     // dig
+        new Rect(83f, 0f, 28f, 38f),     // chop
+        new Rect(111f, 0f, 30f, 44f),    // climb
+        new Rect(141f, 0f, 22f, 36f)     // run
+    };
+
     int cx, cy;               // the cell the feet are in
     int fx, fy;               // the cell he came from
     float stepT = 1f;         // 0..1 of the current step
@@ -42,8 +56,10 @@ public class OmegaSurvival : MonoBehaviour
     const float MaxHealth = 100f;
 
     SpriteRenderer playerSr;
-    Sprite[][] anims;
-    int curRow = -1, curFrame = -1;
+    Sprite[] hero;                      // the 7 poses, one per state
+    int curPose = -1;
+    int stepKind;                       // 0 walk, 1 climb, 2 fall
+    float moveHeld;                     // seconds the direction has been held without stopping
 
     Camera cam;
     int lastScreenH = -1;
@@ -292,21 +308,15 @@ public class OmegaSurvival : MonoBehaviour
                 tileSprites[i] = Sprite.Create(atlas, new Rect((i - 1) * 16, 0, 16, 16), new Vector2(0.5f, 0.5f), Ppu, 0, SpriteMeshType.FullRect);
         }
 
-        var sheet = Resources.Load<Texture2D>("Art/player-sheet");
-        anims = new Sprite[7][];
-        if (sheet == null) { Debug.LogError("missing Art/player-sheet"); return; }
-        sheet.filterMode = FilterMode.Point;
-        int cols = sheet.width / 16;
-        int rows = sheet.height / 16;
-        for (int r = 0; r < 7 && r < rows; r++)
-        {
-            anims[r] = new Sprite[cols];
-            for (int c = 0; c < cols; c++)
-            {
-                float y = sheet.height - (r + 1) * 16;
-                anims[r][c] = Sprite.Create(sheet, new Rect(c * 16, y, 16, 16), new Vector2(0.5f, 0.0f), Ppu, 0, SpriteMeshType.FullRect);
-            }
-        }
+        var heroTex = Resources.Load<Texture2D>("Art/hero-poses");
+        if (heroTex == null) { Debug.LogError("missing Art/hero-poses"); return; }
+        heroTex.filterMode = FilterMode.Point;          // no smoothing: the pixels must stay hard
+        heroTex.wrapMode = TextureWrapMode.Clamp;
+        heroTex.anisoLevel = 0;
+        hero = new Sprite[HeroRects.Length];
+        for (int i = 0; i < HeroRects.Length; i++)
+            hero[i] = Sprite.Create(heroTex, HeroRects[i], new Vector2(0.5f, 0f), HeroPpu, 0, SpriteMeshType.FullRect);
+        Debug.Log("hero poses: " + hero.Length + " from " + heroTex.width + "x" + heroTex.height + " at ppu " + HeroPpu);
     }
 
     void BuildCamera()
@@ -500,12 +510,14 @@ public class OmegaSurvival : MonoBehaviour
         if (actPressed) { actPressed = false; DoAct(); return; }
         if (heldDir >= 0)
         {
+            moveHeld += Time.deltaTime;
             DirVec(heldDir, out int dx, out int dy);
             TryGo(dx, dy);
             return;
         }
+        moveHeld = 0f;
         // nothing under you, nothing behind you: you fall
-        if (!Supported(cx, cy) && cy > 1) StepTo(cx, cy - 1, FallStep);
+        if (!Supported(cx, cy) && cy > 1) StepTo(cx, cy - 1, FallStep, 2);
     }
 
     static void DirVec(int dir, out int dx, out int dy)
@@ -535,7 +547,7 @@ public class OmegaSurvival : MonoBehaviour
             if (!chop && dy == 0 && IsOutdoors(cx, cy))
             {
                 // on the surface you WALK, you do not dig: one block up is a step, anything higher blocks you
-                if (TileAt(tx, ty + 1) == Air && TileAt(tx, ty + 2) == Air) StepTo(tx, ty + 1, ClimbStep);
+                if (TileAt(tx, ty + 1) == Air && TileAt(tx, ty + 2) == Air) StepTo(tx, ty + 1, ClimbStep, 1);
                 return;
             }
             StartDig(tx, ty, dx, dy);                    // underground (or digging down) the way through is dug
@@ -545,19 +557,20 @@ public class OmegaSurvival : MonoBehaviour
         if (dy == 1)
         {
             if (!CanClimb(tx, ty)) return;      // no wall to hold: you cannot climb open air
-            StepTo(tx, ty, ClimbStep);
+            StepTo(tx, ty, ClimbStep, 1);
             return;
         }
-        if (dy == -1) { StepTo(tx, ty, ClimbStep); return; }
+        if (dy == -1) { StepTo(tx, ty, ClimbStep, 1); return; }
         StepTo(tx, ty, WalkStep);
     }
 
-    void StepTo(int nx, int ny, float dur)
+    void StepTo(int nx, int ny, float dur, int kind = 0)
     {
         fx = cx; fy = cy;
         cx = nx; cy = ny;
         stepDur = Mathf.Max(0.02f, dur);
         stepT = 0f;
+        stepKind = kind;
     }
 
     // =========================================================
@@ -610,7 +623,7 @@ public class OmegaSurvival : MonoBehaviour
 
         bool below = (digX == cx && digY == cy - 1);
         digDur = 0f; digProg = 0f;
-        if (below) StepTo(cx, cy - 1, FallStep);       // you dig the ground under you and step into the hole
+        if (below) StepTo(cx, cy - 1, FallStep, 2);       // you dig the ground under you and step into the hole
     }
 
     void Collect(byte t)
@@ -744,17 +757,21 @@ public class OmegaSurvival : MonoBehaviour
 
     void UpdateSprite()
     {
-        if (anims == null || anims[0] == null) return;
-        int row, frame;
-        bool moving = stepT < 1f;
-        if (moving) { row = 1; frame = Mathf.FloorToInt(animT * 8f) % 4; }
-        else if (digDur > 0f) { row = 1; frame = Mathf.FloorToInt(animT * 10f) % 4; }
-        else { row = 0; frame = Mathf.FloorToInt(animT * 1.6f) % 4; }
+        if (hero == null || hero.Length < 7) return;
 
-        if (row != curRow || frame != curFrame)
+        int pose;
+        bool moving = stepT < 1f;
+        if (digDur > 0f)                  pose = (TileAt(digX, digY) == Trunk) ? HeroChop : HeroDig;
+        else if (moving && stepKind == 1) pose = HeroClimb;
+        else if (moving && stepKind == 2) pose = HeroRun;
+        else if (moving)                  pose = (Mathf.FloorToInt(animT * 8f) & 1) == 0 ? HeroWalk1 : HeroWalk2;
+        else if (moveHeld > 0.35f)        pose = HeroRun;      // still holding the direction: he is running
+        else                              pose = HeroStand;
+
+        if (pose != curPose)
         {
-            curRow = row; curFrame = frame;
-            playerSr.sprite = anims[row][frame];
+            curPose = pose;
+            playerSr.sprite = hero[pose];
         }
         playerSr.flipX = !facingRight;
         playerSr.transform.position = new Vector3(vx, vy, 0f);
