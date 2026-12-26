@@ -49,7 +49,8 @@ public class OmegaSurvival : MonoBehaviour
 
     int cx, cy;               // the cell the feet are in
     int fx, fy;               // the cell he came from
-    float stepT = 1f;         // 0..1 of the current step
+    float stepT;              // accumulator inside the current step: 0..1, carries the leftover
+    bool stepping;            // a step is in flight
     float stepDur = WalkStep;
     float vx, vy;             // visual feet position, smoothed
     bool facingRight = true;
@@ -448,7 +449,7 @@ public class OmegaSurvival : MonoBehaviour
         }
         // a few trees either side of the start, so the opening frame is never empty.
         // Nothing inside +1..+6: the player walks into open ground first (main, 08:57).
-        int[] offsets = { -11, -6, 7, 12, 18 };
+        int[] offsets = { -11, -6, 13, 18, 24 };
         foreach (int o in offsets)
         {
             int tx = x + o;
@@ -463,7 +464,7 @@ public class OmegaSurvival : MonoBehaviour
         // A clear, flat corridor in front of the player: six empty cells, no tree, no step.
         // The first ten seconds must teach movement, not stop the player against a trunk.
         int baseS = SurfaceCol(x);
-        for (int d = 1; d <= 6; d++)
+        for (int d = 1; d <= 12; d++)
         {
             int tx = x + d;
             if (tx < 2 || tx > WorldW - 3) continue;
@@ -477,7 +478,7 @@ public class OmegaSurvival : MonoBehaviour
             walls[baseS * WorldW + tx] = Grass;
         }
         if (surfCache != null)                 // the cache was built before the corridor was cut
-            for (int d = 0; d <= 6; d++)
+            for (int d = 0; d <= 12; d++)
             {
                 int tx = x + d;
                 if (tx >= 0 && tx < WorldW) surfCache[tx] = baseS;
@@ -486,7 +487,7 @@ public class OmegaSurvival : MonoBehaviour
 
         cx = x; cy = baseS + 1;                 // baseS was read before the cache was dropped
         fx = cx; fy = cy;
-        stepT = 1f;
+        stepping = false; stepT = 0f;
         vx = cx + 0.5f; vy = cy;
         if (cam != null) cam.transform.position = new Vector3(vx, vy - 1.15f, -10f);
     }
@@ -502,13 +503,27 @@ public class OmegaSurvival : MonoBehaviour
 
         ReadInput();
 
-        if (stepT < 1f)
+        // One cell per stepDur, driven by an accumulator. Two bugs lived here until now:
+        // the leftover time was clamped away at every step, and the move only ran on the frame
+        // AFTER the step completed - so the real speed depended on the frame rate (3.0 cells/s at
+        // 30 fps instead of 3.33). Now the step completes and the next one starts in the same frame,
+        // and what is left over carries into the next step.
+        if (stepping)
         {
             stepT += dt / stepDur;
-            if (stepT > 1f) stepT = 1f;
+            int guard = 0;
+            while (stepping && stepT >= 1f && guard++ < 8)
+            {
+                stepT -= 1f;
+                stepping = false;
+                TickDig(dt);
+                if (digDur <= 0f) TickMove();       // may call StepTo and set stepping again, keeping stepT
+                if (!stepping) stepT = 0f;          // nothing started: drop the leftover
+            }
         }
         else
         {
+            stepT = 0f;
             TickDig(dt);
             if (digDur <= 0f) TickMove();
         }
@@ -596,7 +611,7 @@ public class OmegaSurvival : MonoBehaviour
         fx = cx; fy = cy;
         cx = nx; cy = ny;
         stepDur = Mathf.Max(0.02f, dur);
-        stepT = 0f;
+        stepping = true;          // stepT is owned by the update loop, so the leftover time survives
         stepKind = kind;
     }
 
@@ -777,7 +792,7 @@ public class OmegaSurvival : MonoBehaviour
     // =========================================================
     void UpdateVisual()
     {
-        float k = stepT >= 1f ? 1f : Mathf.Clamp01(stepT);
+        float k = stepping ? Mathf.Clamp01(stepT) : 1f;
         vx = Mathf.Lerp(fx + 0.5f, cx + 0.5f, k);
         vy = Mathf.Lerp(fy, cy, k);
     }
@@ -787,7 +802,7 @@ public class OmegaSurvival : MonoBehaviour
         if (hero == null || hero.Length < 7) return;
 
         int pose;
-        bool moving = stepT < 1f;
+        bool moving = stepping;
         if (digDur > 0f)                  pose = (TileAt(digX, digY) == Trunk) ? HeroChop : HeroDig;
         else if (moving && stepKind == 1) pose = HeroClimb;
         else if (moving && stepKind == 2) pose = HeroRun;
