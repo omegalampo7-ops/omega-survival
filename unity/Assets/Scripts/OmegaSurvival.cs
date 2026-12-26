@@ -71,6 +71,7 @@ public class OmegaSurvival : MonoBehaviour
     // ---------------- hud ----------------
     Texture2D white;
     float fpsSmooth = 60f;
+    float msSmooth = 16.7f;
     float fpsTimer;
     GUIStyle stBig, stSmall, stRight, stPad, stCenter;
     int styleH = -1;
@@ -142,9 +143,11 @@ public class OmegaSurvival : MonoBehaviour
         tiles = new byte[WorldW * WorldH];
         walls = new byte[WorldW * WorldH];
 
+        SmoothSurface();
+
         for (int x = 0; x < WorldW; x++)
         {
-            int s = SurfaceAt(x);
+            int s = SurfaceCol(x);
             for (int y = 0; y <= s; y++)
             {
                 byte t;
@@ -163,7 +166,7 @@ public class OmegaSurvival : MonoBehaviour
         {
             int h = Hash(x);
             if ((h & 63) != 0) continue;
-            int s = SurfaceAt(x);
+            int s = SurfaceCol(x);
             bool tooClose = false;
             for (int d = -6; d <= 6; d++)
             {
@@ -179,6 +182,25 @@ public class OmegaSurvival : MonoBehaviour
                 if (y < WorldH) tiles[y * WorldW + x] = Trunk;
             }
         }
+    }
+
+    static int[] surfCache;
+    static void SmoothSurface()
+    {
+        surfCache = new int[WorldW];
+        for (int x = 0; x < WorldW; x++) surfCache[x] = SurfaceAt(x);
+        for (int pass = 0; pass < 2; pass++)
+            for (int x = 1; x < WorldW - 1; x++)
+            {
+                int a = surfCache[x - 1], b = surfCache[x], c = surfCache[x + 1];
+                if (b < a && b < c) surfCache[x] = Mathf.Min(a, c);   // fill a one-column dip
+            }
+    }
+
+    static int SurfaceCol(int x)
+    {
+        if (surfCache == null || x < 0 || x >= WorldW) return SurfaceAt(x);
+        return surfCache[x];
     }
 
     static int Hash(int x)
@@ -276,9 +298,9 @@ public class OmegaSurvival : MonoBehaviour
     void FitCamera()
     {
         // 10.4 tiles tall, and never narrower than 14 tiles wide
-        float halfH = 5.2f;
+        float halfH = 3.5f;                                  // 7 tiles tall: sky is only the top strip
         float halfW = halfH * cam.aspect;
-        if (halfW < 7f) halfH = Mathf.Min(9f, 7f / Mathf.Max(0.2f, cam.aspect));
+        if (halfW < 6f) halfH = Mathf.Min(6f, 6f / Mathf.Max(0.2f, cam.aspect));
         cam.orthographicSize = halfH;
     }
 
@@ -394,10 +416,10 @@ public class OmegaSurvival : MonoBehaviour
         {
             int xx = WorldW / 2 + d;
             if (xx >= WorldW - 2) break;
-            int s = SurfaceAt(xx);
+            int s = SurfaceCol(xx);
             if (TileAt(xx, s + 1) == Air && TileAt(xx, s) == Grass) { x = xx; break; }
         }
-        cx = x; cy = SurfaceAt(x) + 1;
+        cx = x; cy = SurfaceCol(x) + 1;
         fx = cx; fy = cy;
         stepT = 1f;
         vx = cx + 0.5f; vy = cy;
@@ -440,6 +462,7 @@ public class OmegaSurvival : MonoBehaviour
         if (stage == Stage.DigDeep && depth >= 40) { stage = Stage.CraftPickaxe; ShowToast("40 m deep - craft the stone pickaxe"); }
 
         fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(0.0001f, dt), 0.05f);
+        msSmooth = Mathf.Lerp(msSmooth, dt * 1000f, 0.05f);
         fpsTimer += dt;
         if (fpsTimer > 5f) { fpsTimer = 0f; Debug.Log("FPS " + fpsSmooth.ToString("0.0") + "  tiles " + usedPool + "  walls " + usedWall + "  cell " + cx + "," + cy); }
     }
@@ -685,7 +708,7 @@ public class OmegaSurvival : MonoBehaviour
     void UpdateCamera(float dt)
     {
         float halfH = cam.orthographicSize;
-        float targetY = vy + 1.5f;                 // player sits low on the screen
+        float targetY = vy - 1.4f;                 // camera below the player: ground fills ~70% of the frame
         Vector3 want = new Vector3(vx, targetY, -10f);
         Vector3 cp = Vector3.Lerp(cam.transform.position, want, 1f - Mathf.Exp(-9f * dt));
 
@@ -836,7 +859,7 @@ public class OmegaSurvival : MonoBehaviour
         DrawRect(new Rect(bx, by, bw * Mathf.Clamp01(health / MaxHealth), bh), new Color(0.86f, 0.24f, 0.22f, 1f));
 
         GUI.Label(new Rect(bx + bw + 6, by - 3, 120, bh + 6), "HP " + Mathf.CeilToInt(health), stBig);
-        GUI.Label(new Rect(Screen.width - 150 - m, m, 150, bh), "FPS " + fpsSmooth.ToString("0"), stRight);
+        GUI.Label(new Rect(Screen.width - 190 - m, m, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms", stRight);
 
         // ---- quest and inventory, under the bar ----
         GUI.Label(new Rect(bx, by + bh + 5, Screen.width - 2 * m, bh * 1.3f), QuestText(), stSmall);
@@ -912,13 +935,14 @@ public class OmegaSurvival : MonoBehaviour
         float cxp = Mathf.Round(r.center.x);
         float cyp = Mathf.Round(r.center.y);
         Color c = new Color(0.87f, 0.91f, 0.97f, 1f);
+        // GUI space: y grows downward, x grows right. The tip goes to the side the arrow names.
         for (int i = 0; i < 4; i++)
         {
-            float w = u * (1f + i);
-            if (dir == 3) DrawRect(new Rect(cxp - u * 4f + i * u, cyp - w * 0.5f, u, w), c);
-            else if (dir == 2) DrawRect(new Rect(cxp + u * 4f - (i + 1) * u, cyp - w * 0.5f, u, w), c);
-            else if (dir == 0) DrawRect(new Rect(cxp - w * 0.5f, cyp + u * 4f - (i + 1) * u, w, u), c);
-            else DrawRect(new Rect(cxp - w * 0.5f, cyp - u * 4f + i * u, w, u), c);
+            float w = u * (1f + i);                    // i = 0 is the tip, i = 3 is the base
+            if (dir == 3)      DrawRect(new Rect(cxp + u * 4f - (i + 1) * u, cyp - w * 0.5f, u, w), c);   // right
+            else if (dir == 2) DrawRect(new Rect(cxp - u * 4f + i * u, cyp - w * 0.5f, u, w), c);         // left
+            else if (dir == 0) DrawRect(new Rect(cxp - w * 0.5f, cyp - u * 4f + i * u, w, u), c);         // up
+            else               DrawRect(new Rect(cxp - w * 0.5f, cyp + u * 4f - (i + 1) * u, w, u), c);   // down
         }
     }
 
