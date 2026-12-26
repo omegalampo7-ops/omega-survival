@@ -446,8 +446,9 @@ public class OmegaSurvival : MonoBehaviour
             int s = SurfaceCol(xx);
             if (TileAt(xx, s + 1) == Air && TileAt(xx, s) == Grass) { x = xx; break; }
         }
-        // a few trees either side of the start, so the opening frame is never empty
-        int[] offsets = { -11, -5, 4, 9, 15 };
+        // a few trees either side of the start, so the opening frame is never empty.
+        // Nothing inside +1..+6: the player walks into open ground first (main, 08:57).
+        int[] offsets = { -11, -6, 7, 12, 18 };
         foreach (int o in offsets)
         {
             int tx = x + o;
@@ -459,7 +460,31 @@ public class OmegaSurvival : MonoBehaviour
                 if (ts + i < WorldH) tiles[(ts + i) * WorldW + tx] = Trunk;
         }
 
-        cx = x; cy = SurfaceCol(x) + 1;
+        // A clear, flat corridor in front of the player: six empty cells, no tree, no step.
+        // The first ten seconds must teach movement, not stop the player against a trunk.
+        int baseS = SurfaceCol(x);
+        for (int d = 1; d <= 6; d++)
+        {
+            int tx = x + d;
+            if (tx < 2 || tx > WorldW - 3) continue;
+            for (int y = baseS + 1; y <= baseS + 12 && y < WorldH; y++) tiles[y * WorldW + tx] = Air;   // no trunk, no step up
+            for (int y = baseS; y > baseS - 12 && y >= 1; y--)
+            {
+                if (tiles[y * WorldW + tx] == Air) tiles[y * WorldW + tx] = Dirt;                      // no hole to fall in
+                walls[y * WorldW + tx] = tiles[y * WorldW + tx];
+            }
+            tiles[baseS * WorldW + tx] = Grass;
+            walls[baseS * WorldW + tx] = Grass;
+        }
+        if (surfCache != null)                 // the cache was built before the corridor was cut
+            for (int d = 0; d <= 6; d++)
+            {
+                int tx = x + d;
+                if (tx >= 0 && tx < WorldW) surfCache[tx] = baseS;
+            }
+        InvalidateTiles();                     // the corridor must be painted, not just stored
+
+        cx = x; cy = baseS + 1;                 // baseS was read before the cache was dropped
         fx = cx; fy = cy;
         stepT = 1f;
         vx = cx + 0.5f; vy = cy;
