@@ -30,6 +30,8 @@ public class OmegaSurvival : MonoBehaviour
     const float WalkStep = 0.125f;
     const float ClimbStep = 0.165f;
     const float FallStep = 0.10f;
+    const float RunStep  = WalkStep / 1.5f;   // hold a direction past RunAfter and he runs 1.5x (still one cell per step: no tunnelling)
+    const float RunAfter = 0.35f;
 
     // hero poses: ONE strip, bottom aligned. Drawn at 2x the tile density so he is ~1.2 tiles tall.
     const int HeroStand = 0, HeroWalk1 = 1, HeroWalk2 = 2, HeroDig = 3, HeroChop = 4, HeroClimb = 5, HeroRun = 6;
@@ -561,7 +563,7 @@ public class OmegaSurvival : MonoBehaviour
             return;
         }
         if (dy == -1) { StepTo(tx, ty, ClimbStep, 1); return; }
-        StepTo(tx, ty, WalkStep);
+        StepTo(tx, ty, moveHeld > RunAfter ? RunStep : WalkStep);
     }
 
     void StepTo(int nx, int ny, float dur, int kind = 0)
@@ -764,8 +766,9 @@ public class OmegaSurvival : MonoBehaviour
         if (digDur > 0f)                  pose = (TileAt(digX, digY) == Trunk) ? HeroChop : HeroDig;
         else if (moving && stepKind == 1) pose = HeroClimb;
         else if (moving && stepKind == 2) pose = HeroRun;
-        else if (moving)                  pose = (Mathf.FloorToInt(animT * 8f) & 1) == 0 ? HeroWalk1 : HeroWalk2;
-        else if (moveHeld > 0.35f)        pose = HeroRun;      // still holding the direction: he is running
+        else if (moving)                  pose = (moveHeld > RunAfter) ? HeroRun
+                                              : ((Mathf.FloorToInt(animT * 8f) & 1) == 0 ? HeroWalk1 : HeroWalk2);
+        else if (moveHeld > RunAfter)     pose = HeroRun;      // still holding the direction: he is running
         else                              pose = HeroStand;
 
         if (pose != curPose)
