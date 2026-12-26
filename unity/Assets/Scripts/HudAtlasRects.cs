@@ -4,42 +4,54 @@ using UnityEngine;
 
 public static class HudAtlasRects
 {
-    public const float AtlasW = 1690;
+    public const float AtlasW = 2270;
     public const float AtlasH = 54;
 
     public static bool Get(string key, out Rect uv)
     {
         switch (key)
         {
-            case "and": uv = new Rect(0.000592f, 0.018519f, 0.007692f, 0.962963f); return true;
-            case "chop": uv = new Rect(0.009467f, 0.018519f, 0.025444f, 0.962963f); return true;
-            case "craft": uv = new Rect(0.036095f, 0.018519f, 0.026627f, 0.962963f); return true;
-            case "dash": uv = new Rect(0.063905f, 0.018519f, 0.007101f, 0.962963f); return true;
-            case "depth": uv = new Rect(0.072189f, 0.018519f, 0.029586f, 0.962963f); return true;
-            case "dig": uv = new Rect(0.102959f, 0.018519f, 0.026627f, 0.962963f); return true;
-            case "dirt": uv = new Rect(0.130769f, 0.018519f, 0.021302f, 0.962963f); return true;
-            case "done": uv = new Rect(0.153254f, 0.018519f, 0.075148f, 0.962963f); return true;
-            case "dot": uv = new Rect(0.229586f, 0.018519f, 0.004734f, 0.962963f); return true;
-            case "gazha": uv = new Rect(0.235503f, 0.018519f, 0.031953f, 0.962963f); return true;
-            case "got": uv = new Rect(0.268639f, 0.018519f, 0.026036f, 0.962963f); return true;
-            case "hp": uv = new Rect(0.295858f, 0.018519f, 0.033136f, 0.962963f); return true;
-            case "keep_digging": uv = new Rect(0.330178f, 0.018519f, 0.060355f, 0.962963f); return true;
-            case "meter": uv = new Rect(0.391716f, 0.018519f, 0.008284f, 0.962963f); return true;
-            case "need": uv = new Rect(0.401183f, 0.018519f, 0.027811f, 0.962963f); return true;
-            case "no_room": uv = new Rect(0.430178f, 0.018519f, 0.107101f, 0.962963f); return true;
-            case "now": uv = new Rect(0.538462f, 0.018519f, 0.023077f, 0.962963f); return true;
-            case "on_ground": uv = new Rect(0.562722f, 0.018519f, 0.060355f, 0.962963f); return true;
-            case "pick": uv = new Rect(0.624260f, 0.018519f, 0.067456f, 0.962963f); return true;
-            case "place": uv = new Rect(0.692899f, 0.018519f, 0.019527f, 0.962963f); return true;
-            case "put_now": uv = new Rect(0.713609f, 0.018519f, 0.052663f, 0.962963f); return true;
-            case "quest": uv = new Rect(0.767456f, 0.018519f, 0.033136f, 0.962963f); return true;
-            case "ready": uv = new Rect(0.801775f, 0.018519f, 0.027219f, 0.962963f); return true;
-            case "slash8": uv = new Rect(0.830178f, 0.018519f, 0.014793f, 0.962963f); return true;
-            case "stone": uv = new Rect(0.846154f, 0.018519f, 0.017751f, 0.962963f); return true;
-            case "table": uv = new Rect(0.865089f, 0.018519f, 0.034320f, 0.962963f); return true;
-            case "until": uv = new Rect(0.900592f, 0.018519f, 0.022485f, 0.962963f); return true;
-            case "use": uv = new Rect(0.924260f, 0.018519f, 0.039645f, 0.962963f); return true;
-            case "wood": uv = new Rect(0.965089f, 0.018519f, 0.033728f, 0.962963f); return true;
+            case "and": uv = new Rect(0.000441f, 0.018519f, 0.005727f, 0.962963f); return true;
+            case "breaks": uv = new Rect(0.007048f, 0.018519f, 0.023789f, 0.962963f); return true;
+            case "but": uv = new Rect(0.031718f, 0.018519f, 0.019824f, 0.962963f); return true;
+            case "chop": uv = new Rect(0.052423f, 0.018519f, 0.018943f, 0.962963f); return true;
+            case "craft": uv = new Rect(0.072247f, 0.018519f, 0.019824f, 0.962963f); return true;
+            case "dash": uv = new Rect(0.092952f, 0.018519f, 0.005286f, 0.962963f); return true;
+            case "depth": uv = new Rect(0.099119f, 0.018519f, 0.022026f, 0.962963f); return true;
+            case "dig": uv = new Rect(0.122026f, 0.018519f, 0.019824f, 0.962963f); return true;
+            case "dirt": uv = new Rect(0.142731f, 0.018519f, 0.015859f, 0.962963f); return true;
+            case "done": uv = new Rect(0.159471f, 0.018519f, 0.055947f, 0.962963f); return true;
+            case "done_verb": uv = new Rect(0.216300f, 0.018519f, 0.008370f, 0.962963f); return true;
+            case "dot": uv = new Rect(0.225551f, 0.018519f, 0.003524f, 0.962963f); return true;
+            case "fast": uv = new Rect(0.229956f, 0.018519f, 0.022907f, 0.962963f); return true;
+            case "gazha": uv = new Rect(0.253744f, 0.018519f, 0.023789f, 0.962963f); return true;
+            case "got": uv = new Rect(0.278414f, 0.018519f, 0.019383f, 0.962963f); return true;
+            case "hp": uv = new Rect(0.298678f, 0.018519f, 0.024670f, 0.962963f); return true;
+            case "keep_digging": uv = new Rect(0.324229f, 0.018519f, 0.044934f, 0.962963f); return true;
+            case "meter": uv = new Rect(0.370044f, 0.018519f, 0.006167f, 0.962963f); return true;
+            case "need": uv = new Rect(0.377093f, 0.018519f, 0.020705f, 0.962963f); return true;
+            case "no": uv = new Rect(0.398678f, 0.018519f, 0.008370f, 0.962963f); return true;
+            case "no_room": uv = new Rect(0.407930f, 0.018519f, 0.079736f, 0.962963f); return true;
+            case "now": uv = new Rect(0.488546f, 0.018519f, 0.017181f, 0.962963f); return true;
+            case "on_ground": uv = new Rect(0.506608f, 0.018519f, 0.044934f, 0.962963f); return true;
+            case "pick": uv = new Rect(0.552423f, 0.018519f, 0.050220f, 0.962963f); return true;
+            case "picked": uv = new Rect(0.603524f, 0.018519f, 0.029075f, 0.962963f); return true;
+            case "place": uv = new Rect(0.633480f, 0.018519f, 0.014537f, 0.962963f); return true;
+            case "put_now": uv = new Rect(0.648899f, 0.018519f, 0.039207f, 0.962963f); return true;
+            case "put_verb": uv = new Rect(0.688987f, 0.018519f, 0.018943f, 0.962963f); return true;
+            case "quest": uv = new Rect(0.708811f, 0.018519f, 0.024670f, 0.962963f); return true;
+            case "reached": uv = new Rect(0.734361f, 0.018519f, 0.025551f, 0.962963f); return true;
+            case "ready": uv = new Rect(0.760793f, 0.018519f, 0.020264f, 0.962963f); return true;
+            case "slash8": uv = new Rect(0.781938f, 0.018519f, 0.011013f, 0.962963f); return true;
+            case "stone": uv = new Rect(0.793833f, 0.018519f, 0.013216f, 0.962963f); return true;
+            case "table": uv = new Rect(0.807930f, 0.018519f, 0.025551f, 0.962963f); return true;
+            case "there_is": uv = new Rect(0.834361f, 0.018519f, 0.020705f, 0.962963f); return true;
+            case "thing": uv = new Rect(0.855947f, 0.018519f, 0.017621f, 0.962963f); return true;
+            case "to": uv = new Rect(0.874449f, 0.018519f, 0.013216f, 0.962963f); return true;
+            case "to_use_it": uv = new Rect(0.888546f, 0.018519f, 0.036564f, 0.962963f); return true;
+            case "until": uv = new Rect(0.925991f, 0.018519f, 0.016740f, 0.962963f); return true;
+            case "use": uv = new Rect(0.943612f, 0.018519f, 0.029515f, 0.962963f); return true;
+            case "wood": uv = new Rect(0.974009f, 0.018519f, 0.025110f, 0.962963f); return true;
         }
         uv = new Rect(0, 0, 0, 0);
         return false;
