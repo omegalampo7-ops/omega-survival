@@ -324,9 +324,9 @@ public class OmegaSurvival : MonoBehaviour
     void FitCamera()
     {
         // 10.4 tiles tall, and never narrower than 14 tiles wide
-        float halfH = 3.5f;                                  // 7 tiles tall: sky is only the top strip
+        float halfH = 3.1f;                                  // ~6 tiles tall: sky is a thin top strip
         float halfW = halfH * cam.aspect;
-        if (halfW < 6f) halfH = Mathf.Min(6f, 6f / Mathf.Max(0.2f, cam.aspect));
+        if (halfW < 5.5f) halfH = Mathf.Min(5.5f, 5.5f / Mathf.Max(0.2f, cam.aspect));
         cam.orthographicSize = halfH;
     }
 
@@ -431,6 +431,18 @@ public class OmegaSurvival : MonoBehaviour
             int s = SurfaceCol(xx);
             if (TileAt(xx, s + 1) == Air && TileAt(xx, s) == Grass) { x = xx; break; }
         }
+        // a few trees either side of the start, so the opening frame is never empty
+        int[] offsets = { -6, -3, 3, 6, 9 };
+        foreach (int o in offsets)
+        {
+            int tx = x + o;
+            if (tx < 2 || tx > WorldW - 3) continue;
+            int ts = SurfaceCol(tx);
+            if (TileAt(tx, ts + 1) != Air) continue;
+            for (int i = 1; i <= 3; i++)
+                if (ts + i < WorldH) tiles[(ts + i) * WorldW + tx] = Trunk;
+        }
+
         cx = x; cy = SurfaceCol(x) + 1;
         fx = cx; fy = cy;
         stepT = 1f;
@@ -720,7 +732,7 @@ public class OmegaSurvival : MonoBehaviour
     void UpdateCamera(float dt)
     {
         float halfH = cam.orthographicSize;
-        float targetY = vy - 1.4f;                 // camera below the player: ground fills ~70% of the frame
+        float targetY = vy - 1.15f;                // camera below the player: sky is a thin strip
         Vector3 want = new Vector3(vx, targetY, -10f);
         Vector3 cp = Vector3.Lerp(cam.transform.position, want, 1f - Mathf.Exp(-9f * dt));
 
@@ -805,18 +817,44 @@ public class OmegaSurvival : MonoBehaviour
 
                 if (t == Air)
                 {
+                    // clear the cell, then maybe stand a decoration on the grass below
                     for (int py = 0; py < 16; py++)
                     {
                         int row = (dstY + py) * W + dstX;
                         for (int px = 0; px < 16; px++) chunkBuf[row + px] = new Color32(0, 0, 0, 0);
                     }
+                    if (TileAt(wx, wy - 1) == Grass)
+                    {
+                        int h = (wx * 73856093) ^ (wy * 19349663);
+                        h = (h ^ (h >> 13)) & 255;
+                        if (h < 110)
+                        {
+                            int deco = h % 7;
+                            for (int py = 0; py < 16; py++)
+                            {
+                                int srcRow = (16 + py) * atlasW + deco * 16;
+                                int dstRow = (dstY + py) * W + dstX;
+                                for (int px = 0; px < 16; px++)
+                                {
+                                    Color32 c = atlasBuf[srcRow + px];
+                                    if (c.a != 0) chunkBuf[dstRow + px] = c;
+                                }
+                            }
+                        }
+                    }
                     continue;
                 }
 
                 int srcCol = (t - 1) * 16;
+                bool decoRow = false;
+                if (t == Trunk && TileAt(wx, wy + 1) == Trunk)
+                {
+                    srcCol = 7 * 16;      // bark cell in the decoration row
+                    decoRow = true;
+                }
                 for (int py = 0; py < 16; py++)
                 {
-                    int srcRow = py * atlasW + srcCol;
+                    int srcRow = (decoRow ? 16 + py : py) * atlasW + srcCol;
                     int dstRow = (dstY + py) * W + dstX;
                     if (wall)
                     {
