@@ -1062,20 +1062,26 @@ public class OmegaSurvival : MonoBehaviour
 
         DrawWeather();
 
-        // ---- health ----
+        // ---- health: RTL, so the line starts at the right edge ----
+        // The bar hugs the right edge and the number sits tight against it on the left,
+        // so the reader meets bar + "الصحة 100" in one glance instead of across the line.
         float bw = Mathf.Min(Screen.width * 0.30f, 320f);
         float m = Mathf.Max(9f, padS * 0.18f);
-        float bx = m, by = m;
+        float bx = Screen.width - m - bw, by = m;          // right edge, not left
+        float hp = Mathf.Clamp01(health / MaxHealth);
         DrawRect(new Rect(bx - 2, by - 2, bw + 4, bh + 4), new Color(0f, 0f, 0f, 0.8f));
         DrawRect(new Rect(bx, by, bw, bh), new Color(0.20f, 0.09f, 0.10f, 0.95f));
-        DrawRect(new Rect(bx, by, bw * Mathf.Clamp01(health / MaxHealth), bh), new Color(0.86f, 0.24f, 0.22f, 1f));
+        DrawRect(new Rect(bx + bw - bw * hp, by, bw * hp, bh), new Color(0.86f, 0.24f, 0.22f, 1f));  // drains to the left
 
-        LabelOutlined(stBig, new Rect(bx + bw + 6, by - 6, 330, bh * 2.2f), L.HP(Mathf.CeilToInt(health), Mathf.Max(0, depth)));
-        LabelOutlined(stRight, new Rect(Screen.width - 190 - m, m, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms");
+        string hpText = L.HP(Mathf.CeilToInt(health), Mathf.Max(0, depth));
+        float hpW = stBig.CalcSize(new GUIContent(hpText)).x + 6f;
+        float hpRight = bx - 10f;                          // ink right edge, tight against the bar
+        LabelOutlined(stBig, new Rect(hpRight - hpW, by - 6, hpW, bh * 2.2f), hpText);
+        LabelOutlined(stRight, new Rect(Screen.width - 190 - m, by + bh * 5.9f, 190, bh), "FPS " + fpsSmooth.ToString("0") + "   " + msSmooth.ToString("0.0") + " ms");
 
         // ---- quest and inventory, under the bar ----
-        LabelOutlined(stSmall, new Rect(bx, by + bh + 8, Screen.width - 2 * m, bh * 2.6f), QuestText());
-        LabelOutlined(stSmall, new Rect(bx, by + bh + 8 + bh * 2.15f, Screen.width - 2 * m, bh * 2.6f),
+        LabelOutlined(stSmall, new Rect(m, by + bh + 8, Screen.width - 2 * m, bh * 2.6f), QuestText());
+        LabelOutlined(stSmall, new Rect(m, by + bh + 8 + bh * 2.15f, Screen.width - 2 * m, bh * 2.6f),
                       L.Counters(wood, stone, dirt));
 
         // ---- pads ----
