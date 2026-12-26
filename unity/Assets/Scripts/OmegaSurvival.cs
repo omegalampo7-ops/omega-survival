@@ -149,12 +149,15 @@ public class OmegaSurvival : MonoBehaviour
         for (int x = 0; x < WorldW; x++)
         {
             int s = SurfaceCol(x);
+            // the layer boundaries wander per column, so no straight ruler line across the screen
+            int dirtDepth = 4 + (Hash(x * 17) & 1);
+            int stoneDepth = 18 + (int)(Hash(x * 31) % 9) - 4;
             for (int y = 0; y <= s; y++)
             {
                 byte t;
                 if (y == s) t = Grass;
-                else if (y > s - 4) t = Dirt;
-                else if (y > s - 18) t = Stone;
+                else if (y > s - dirtDepth) t = Dirt;
+                else if (y > s - stoneDepth) t = Stone;
                 else t = DeepStone;
                 int i = y * WorldW + x;
                 tiles[i] = t;
@@ -432,14 +435,15 @@ public class OmegaSurvival : MonoBehaviour
             if (TileAt(xx, s + 1) == Air && TileAt(xx, s) == Grass) { x = xx; break; }
         }
         // a few trees either side of the start, so the opening frame is never empty
-        int[] offsets = { -6, -3, 3, 6, 9 };
+        int[] offsets = { -11, -5, 4, 9, 15 };
         foreach (int o in offsets)
         {
             int tx = x + o;
             if (tx < 2 || tx > WorldW - 3) continue;
             int ts = SurfaceCol(tx);
             if (TileAt(tx, ts + 1) != Air) continue;
-            for (int i = 1; i <= 3; i++)
+            int th = 2 + (int)(Hash(tx * 7) % 3);      // trees of different heights, not a row of clones
+            for (int i = 1; i <= th; i++)
                 if (ts + i < WorldH) tiles[(ts + i) * WorldW + tx] = Trunk;
         }
 
