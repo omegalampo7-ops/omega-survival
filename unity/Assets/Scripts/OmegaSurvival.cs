@@ -1176,6 +1176,15 @@ public class OmegaSurvival : MonoBehaviour
         stHudR = new GUIStyle(stBig);      // row 2: stBig metrics, right aligned
         stHudR.alignment = TextAnchor.UpperRight;
 
+        // THE REAL BUG (found 13:35 by comparing styles): every style that WRAPS drew its Arabic as
+        // two lines on top of each other, which reads as unjoined letters. stPad never wraps and
+        // "استعمل" always rendered correctly. Turn wrapping off everywhere in the HUD.
+        stBig.wordWrap = false;
+        stSmall.wordWrap = false;
+        stRight.wordWrap = false;
+        stHudL.wordWrap = false;
+        stHudR.wordWrap = false;
+
         stCenter = new GUIStyle(GUI.skin.label);
         stCenter.fontSize = Mathf.RoundToInt(bh * 0.72f);
         stCenter.normal.textColor = new Color(1f, 0.95f, 0.72f);
