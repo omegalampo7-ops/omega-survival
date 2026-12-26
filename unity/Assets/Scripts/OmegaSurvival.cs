@@ -27,6 +27,18 @@ public class OmegaSurvival : MonoBehaviour
 
     // ---------------- player: one cell at a time ----------------
     const float Ppu = 16f;
+    // ---------------- physics: the HTML5 feel, in cells ----------------
+    // HTML5 (px, TILE = 16) -> cells/s: MOVE 99 -> 6.19 · JUMPV 338 -> 21.13 · GRAV 1460 -> 91.25
+    // MAXFALL 780 -> 48.75 · CLIMB 76 -> 4.75.  Jump height = JUMPV^2/(2*GRAV) = 2.44 cells.
+    const float MoveSpeed = 6.19f;
+    const float RunSpeed = MoveSpeed * 1.5f;   // the run the user asked to keep (1.5x)
+    const float JumpVel = 21.13f;
+    const float Gravity = 91.25f;
+    const float MaxFall = 48.75f;
+    const float ClimbSpeed = 4.75f;
+    const float HeroW = 0.62f;
+    const float HeroH = 1.55f;
+
     const float WalkStep = 0.162f;   // 6.19 cells/s - matched to the HTML5 build the user praised (MOVE 99px / TILE 16)
     const float ClimbStep = 0.21f;   // 4.75 cells/s - matched to HTML5 CLIMB 76px / TILE 16
     const float FallStep = 0.22f;
@@ -63,6 +75,10 @@ public class OmegaSurvival : MonoBehaviour
     int curPose = -1;
     int stepKind;                       // 0 walk, 1 climb, 2 fall
     float moveHeld;                     // seconds the direction has been held without stopping
+    float px, py;                       // physics position: px = centre of the feet, py = the feet, in cells
+    float velX, velY;                   // cells/s
+    bool onGround;                      // a solid tile is under the feet
+    bool upHeldLast;                    // edge trigger so one press is one jump
 
     Camera cam;
     int lastScreenH = -1;
@@ -489,6 +505,7 @@ public class OmegaSurvival : MonoBehaviour
         fx = cx; fy = cy;
         stepping = false; stepT = 0f;
         vx = cx + 0.5f; vy = cy;
+        px = cx + 0.5f; py = cy; velX = 0f; velY = 0f; onGround = false;
         if (cam != null) cam.transform.position = new Vector3(vx, vy - 1.15f, -10f);
     }
 
@@ -509,30 +526,9 @@ public class OmegaSurvival : MonoBehaviour
         if (heldDir >= 0) moveHeld += dt;
         else moveHeld = 0f;
 
-        // One cell per stepDur, driven by an accumulator. Two bugs lived here until now:
-        // the leftover time was clamped away at every step, and the move only ran on the frame
-        // AFTER the step completed - so the real speed depended on the frame rate (3.0 cells/s at
-        // 30 fps instead of 3.33). Now the step completes and the next one starts in the same frame,
-        // and what is left over carries into the next step.
-        if (stepping)
-        {
-            stepT += dt / stepDur;
-            int guard = 0;
-            while (stepping && stepT >= 1f && guard++ < 8)
-            {
-                stepT -= 1f;
-                stepping = false;
-                TickDig(dt);
-                if (digDur <= 0f) TickMove();       // may call StepTo and set stepping again, keeping stepT
-                if (!stepping) stepT = 0f;          // nothing started: drop the leftover
-            }
-        }
-        else
-        {
-            stepT = 0f;
-            TickDig(dt);
-            if (digDur <= 0f) TickMove();
-        }
+        if (actPressed) { actPressed = false; DoAct(); }
+        StepPhysics(dt);
+        TickDig(dt);
 
         UpdateVisual();
         UpdateSprite();
@@ -551,6 +547,93 @@ public class OmegaSurvival : MonoBehaviour
         msSmooth = Mathf.Lerp(msSmooth, dt * 1000f, 0.05f);
         fpsTimer += dt;
         if (fpsTimer > 5f) { fpsTimer = 0f; Debug.Log("FPS " + fpsSmooth.ToString("0.0") + "  ms " + msSmooth.ToString("0.0") + "  cell " + cx + "," + cy); }
+    }
+
+    // =========================================================
+    //  PHYSICS MOVEMENT (the HTML5 feel: gravity, jump, wall climb)
+    // =========================================================
+    bool SolidCell(int x, int y)
+    {
+        byte t = TileAt(x, y);
+        return t != Air && t != Water;
+    }
+
+    bool BoxHits(float bx, float by)
+    {
+        float l = bx - HeroW * 0.5f + 0.02f, r = bx + HeroW * 0.5f - 0.02f;
+        float b = by + 0.02f, tp = by + HeroH - 0.02f;
+        int x0 = Mathf.FloorToInt(l), x1 = Mathf.FloorToInt(r);
+        int y0 = Mathf.FloorToInt(b), y1 = Mathf.FloorToInt(tp);
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+                if (SolidCell(x, y)) return true;
+        return false;
+    }
+
+    bool WallAtSide(float side)
+    {
+        int x = Mathf.FloorToInt(px + side * (HeroW * 0.5f + 0.10f));
+        int y0 = Mathf.FloorToInt(py + 0.10f), y1 = Mathf.FloorToInt(py + HeroH - 0.10f);
+        for (int y = y0; y <= y1; y++) if (SolidCell(x, y)) return true;
+        return false;
+    }
+
+    void StepPhysics(float dt)
+    {
+        float dirX = heldDir == 2 ? -1f : (heldDir == 3 ? 1f : 0f);
+        float speed = moveHeld > RunAfter ? RunSpeed : MoveSpeed;
+        velX = dirX * speed;
+        if (dirX != 0f) facingRight = dirX > 0f;
+
+        onGround = BoxHits(px, py - 0.03f);
+
+        // gravity first, then the jump and the climb override it - so both keep their exact HTML5 speed
+        velY -= Gravity * dt;
+        if (velY < -MaxFall) velY = -MaxFall;
+
+        bool up = heldDir == 0;
+        if (up && !upHeldLast && onGround)
+        {
+            velY = JumpVel;                       // one press = one jump (2.44 cells high)
+            onGround = false;
+        }
+        else if (up && !onGround && (WallAtSide(-1f) || WallAtSide(1f)))
+        {
+            velY = ClimbSpeed;                    // holding UP against a wall climbs it (4.75 cells/s)
+        }
+        upHeldLast = up;
+
+        // X: move, or dig the block we are pushing into
+        float nx = px + velX * dt;
+        if (!BoxHits(nx, py)) px = nx;
+        else
+        {
+            int tx = Mathf.FloorToInt(nx + (velX > 0f ? HeroW * 0.5f : -HeroW * 0.5f));
+            int ty = Mathf.FloorToInt(py + HeroH * 0.55f);
+            byte t = TileAt(tx, ty);
+            if (t != Air && t != Water) StartDig(tx, ty, velX > 0f ? 1 : -1, 0);
+            velX = 0f;
+        }
+
+        // Y: move, land on top of the block below, or bump the ceiling
+        float ny = py + velY * dt;
+        if (!BoxHits(px, ny)) py = ny;
+        else
+        {
+            if (velY < 0f) py = Mathf.Floor(ny) + 1f;
+            else py = Mathf.Floor(ny);
+            velY = 0f;
+        }
+
+        // DOWN mines the block under the feet (the hole is entered by falling, not by teleporting)
+        if (heldDir == 1)
+        {
+            int bx = Mathf.FloorToInt(px), by = Mathf.FloorToInt(py) - 1;
+            if (SolidCell(bx, by)) StartDig(bx, by, 0, -1);
+        }
+
+        cx = Mathf.FloorToInt(px);
+        cy = Mathf.FloorToInt(py);
     }
 
     void TickMove()
@@ -797,9 +880,8 @@ public class OmegaSurvival : MonoBehaviour
     // =========================================================
     void UpdateVisual()
     {
-        float k = stepping ? Mathf.Clamp01(stepT) : 1f;
-        vx = Mathf.Lerp(fx + 0.5f, cx + 0.5f, k);
-        vy = Mathf.Lerp(fy, cy, k);
+        vx = px;
+        vy = py;
     }
 
     void UpdateSprite()
@@ -807,10 +889,10 @@ public class OmegaSurvival : MonoBehaviour
         if (hero == null || hero.Length < 7) return;
 
         int pose;
-        bool moving = stepping;
+        bool moving = Mathf.Abs(velX) > 0.1f;
         if (digDur > 0f)                  pose = (TileAt(digX, digY) == Trunk) ? HeroChop : HeroDig;
-        else if (moving && stepKind == 1) pose = HeroClimb;
-        else if (moving && stepKind == 2) pose = HeroRun;
+        else if (!onGround && velY > 0.1f) pose = HeroClimb;
+        else if (!onGround)                pose = HeroRun;
         else if (moving)                  pose = (moveHeld > RunAfter) ? HeroRun
                                               : ((Mathf.FloorToInt(animT * 8f) & 1) == 0 ? HeroWalk1 : HeroWalk2);
         else if (moveHeld > RunAfter)     pose = HeroRun;      // still holding the direction: he is running
