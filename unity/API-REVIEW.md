@@ -58,3 +58,23 @@ in the whole project and the cheapest to fix.
   so none of the render-pipeline changes in Unity 6 can touch the game.
 - All editor-only code sits inside `#if UNITY_EDITOR` blocks at the bottom of OmegaSurvival.cs,
   so the player build never compiles it.
+
+## Added 26 Dec, second pass (after the input + audio + day/night work)
+
+| # | API | Where | Since | Unity 6 status |
+|---|---|---|---|---|
+| 25 | `Event.current`, `EventType.MouseDown` / `MouseDrag` / `MouseUp`, `Event.mousePosition`, `Event.Use()` | HandlePadEvents in OmegaSurvival | 1.0 (IMGUI) | OK |
+| 26 | `Color.Lerp`, `Mathf.Repeat`, `Mathf.Sign`, `Mathf.Clamp01` | DayNight, Sfx, Enemy | 1.0 | OK |
+| 27 | `AudioClip.Create` + `SetData`, `AudioSource.PlayOneShot` | Sfx.cs | 3.5 / 4.0 | OK |
+| 28 | `File.WriteAllBytes` / `ReadAllBytes`, `MemoryStream`, `BinaryWriter`, `BinaryReader` | GameSave.cs | .NET, not Unity | OK |
+| 29 | `Application.persistentDataPath` | GameSave.cs | 1.0 | OK |
+
+### Update on risk #1
+
+The pads no longer depend on the legacy `Input` class: `HandlePadEvents()` reads IMGUI mouse
+events in `OnGUI`, so with the new Input System only the game still moves and acts. The legacy
+block is still there behind `ENABLE_LEGACY_INPUT_MANAGER` for keyboard and multi-touch.
+
+**Known limit:** IMGUI gives one pointer, so in that fallback you cannot hold a direction and
+press the action pad at the same moment. With the legacy manager active (the expected case)
+multi-touch works as before.
