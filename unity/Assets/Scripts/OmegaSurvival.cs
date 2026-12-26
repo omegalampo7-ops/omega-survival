@@ -359,7 +359,12 @@ public class OmegaSurvival : MonoBehaviour
     const float EnemySpawnMin = 8f;       // cells from the spawn column
     const float EnemySpawnMax = 17f;
     const float RespawnInvuln = 1.5f;     // seconds of grace after a respawn
+    const float DeathCardTime = 2.2f;     // how long the death card stays up
+    const float SwingTime = 0.18f;        // how long the swing pose holds
     float invulnT;
+    float swingT;                         // > 0 while the swing pose is showing
+    float deadT;                          // > 0 while the death card is up
+    string killerName = "";
 
     public static OmegaSurvival I;
 
@@ -388,13 +393,49 @@ public class OmegaSurvival : MonoBehaviour
 
     public void DamagePlayer(float amount)
     {
-        if (invulnT > 0f) return;
+        if (invulnT > 0f || deadT > 0f) return;
         health -= amount;
         invulnT = 0.35f;
         if (health <= 0f)
         {
             health = MaxHealth;
-            Respawn();
+            killerName = NearestEnemyName();
+            deadT = DeathCardTime;
+            invulnT = DeathCardTime + RespawnInvuln;
+        }
+    }
+
+    // runs once per death, never per frame
+    string NearestEnemyName()
+    {
+        Enemy best = null;
+        float bd = float.MaxValue;
+        Vector2 me = new Vector2(px, py);
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            var e = enemies[i];
+            if (e == null || e.Dead) continue;
+            float d = (e.Feet - me).sqrMagnitude;
+            if (d < bd) { bd = d; best = e; }
+        }
+        return best == null ? "" : best.kind.ToString();
+    }
+
+    void DrawDeathCard()
+    {
+        float bh = Screen.height;
+        DrawRect(new Rect(0f, 0f, Screen.width, bh), new Color(0.12f, 0.02f, 0.02f, 0.72f));
+        float h = bh * 0.13f;
+        float x = Screen.width * 0.62f;
+        DrawWord("died", ref x, bh * 0.28f, h);
+        float x2 = Screen.width * 0.62f;
+        DrawWord("killed_by", ref x2, bh * 0.28f + h * 1.35f, h * 0.55f);
+        if (stCenter != null)
+        {
+            int old = stCenter.fontSize;
+            stCenter.fontSize = Mathf.RoundToInt(h * 0.45f);
+            GUI.Label(new Rect(0f, bh * 0.28f + h * 2.05f, Screen.width, h), killerName, stCenter);
+            stCenter.fontSize = old;
         }
     }
 
@@ -631,6 +672,22 @@ public class OmegaSurvival : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt > 0.1f) dt = 0.1f;
         animT += dt;
+
+        if (swingT > 0f) swingT -= dt;
+
+        // dead: the world keeps drawing, the player does not move, the card counts down
+        if (deadT > 0f)
+        {
+            deadT -= dt;
+            if (deadT <= 0f) { deadT = 0f; Respawn(); }
+            UpdateVisual();
+            UpdateSprite();
+            UpdateCamera(dt);
+            UpdateMountains();
+            DrawTerrain();
+            UpdateRain(dt);
+            return;
+        }
 
         ReadInput();
 
@@ -961,8 +1018,7 @@ public class OmegaSurvival : MonoBehaviour
         if (foe != null)
         {
             foe.TakeDamage(PlayerHitDamage, px);
-            curPose = HeroChop;              // the chop pose doubles as the swing
-            animT = 0f;
+            swingT = SwingTime;              // UpdateSprite holds the chop pose while this runs
             return;
         }
         if (stage == Stage.CraftTable)
@@ -1013,7 +1069,8 @@ public class OmegaSurvival : MonoBehaviour
 
         int pose;
         bool moving = Mathf.Abs(velX) > 0.1f;
-        if (digDur > 0f)                  pose = (TileAt(digX, digY) == Trunk) ? HeroChop : HeroDig;
+        if (swingT > 0f)                  pose = HeroChop;      // the swing owns the pose while it lasts
+        else if (digDur > 0f)                  pose = (TileAt(digX, digY) == Trunk) ? HeroChop : HeroDig;
         else if (!onGround && velY > 0.1f) pose = HeroClimb;
         else if (!onGround)                pose = HeroRun;
         else if (moving)                  pose = (moveHeld > RunAfter) ? HeroRun
@@ -1557,6 +1614,8 @@ public class OmegaSurvival : MonoBehaviour
             float tx = tr.x + tr.width - 12f;
             ToastWords(ref tx, tr.y + th * 0.13f, th * 0.74f);
         }
+
+        if (deadT > 0f) DrawDeathCard();
     }
 
     void DrawWeather()
