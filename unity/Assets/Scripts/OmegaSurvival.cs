@@ -36,8 +36,8 @@ public class OmegaSurvival : MonoBehaviour
     const float Gravity = 91.25f;
     const float MaxFall = 48.75f;
     const float ClimbSpeed = 4.75f;
-    const float HeroW = 0.62f;
-    const float HeroH = 1.55f;
+    const float HeroW = 0.96f;   // one tile wide (Aground): he fills the cell he stands in
+    const float HeroH = 0.96f;   // one tile tall - the sprite is a 16x16 square at ppu 16
 
     const float WalkStep = 0.162f;   // 6.19 cells/s - matched to the HTML5 build the user praised (MOVE 99px / TILE 16)
     const float ClimbStep = 0.21f;   // 4.75 cells/s - matched to HTML5 CLIMB 76px / TILE 16
@@ -50,16 +50,21 @@ public class OmegaSurvival : MonoBehaviour
 
     // hero poses: ONE strip, bottom aligned. Drawn at 2x the tile density so he is ~1.2 tiles tall.
     const int HeroStand = 0, HeroWalk1 = 1, HeroWalk2 = 2, HeroDig = 3, HeroChop = 4, HeroClimb = 5, HeroRun = 6;
-    const float HeroPpu = Ppu * 2f;
+    // 16x16 SQUARE HERO (Aground rule: a human, square, filling exactly one tile).
+    // The sheet is hero-poses-16.png, 8 columns x 3 rows of 16x16 cells; row 0 is the axe set,
+    // row 1 the sword set, row 2 bare hands. Unity rects are bottom-origin, so the used row is
+    // the TOP row: y = 2*16 = 32. One ppu for the whole sheet: 16 px = one cell exactly.
+    const float HeroPpu = Ppu;
+    const float HeroCell = 16f;
     static readonly Rect[] HeroRects =
     {
-        new Rect(0f, 0f, 19f, 39f),      // stand
-        new Rect(19f, 0f, 21f, 37f),     // walk 1
-        new Rect(40f, 0f, 18f, 38f),     // walk 2
-        new Rect(58f, 0f, 25f, 37f),     // dig
-        new Rect(83f, 0f, 28f, 38f),     // chop
-        new Rect(111f, 0f, 30f, 44f),    // climb
-        new Rect(141f, 0f, 22f, 36f)     // run
+        new Rect(  0f, 32f, HeroCell, HeroCell),   // stand
+        new Rect( 16f, 32f, HeroCell, HeroCell),   // walk 1
+        new Rect( 32f, 32f, HeroCell, HeroCell),   // walk 2
+        new Rect( 48f, 32f, HeroCell, HeroCell),   // dig
+        new Rect( 64f, 32f, HeroCell, HeroCell),   // chop
+        new Rect( 80f, 32f, HeroCell, HeroCell),   // climb
+        new Rect( 96f, 32f, HeroCell, HeroCell)    // run
     };
 
     int cx, cy;               // the cell the feet are in
@@ -355,7 +360,7 @@ public class OmegaSurvival : MonoBehaviour
                 tileSprites[i] = Sprite.Create(atlas, new Rect((i - 1) * 16, 0, 16, 16), new Vector2(0.5f, 0.5f), Ppu, 0, SpriteMeshType.FullRect);
         }
 
-        var heroTex = Resources.Load<Texture2D>("Art/hero-poses");
+        var heroTex = Resources.Load<Texture2D>("Art/hero-poses-16");
         if (heroTex == null) { Debug.LogError("missing Art/hero-poses"); return; }
         heroTex.filterMode = FilterMode.Point;          // no smoothing: the pixels must stay hard
         heroTex.wrapMode = TextureWrapMode.Clamp;
